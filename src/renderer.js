@@ -1,0 +1,145 @@
+import {createShopView} from './shop-view.js';
+import {shopLevel,LEVEL_POINTS} from './shop-catalog.js';
+import {drawCharacter,referencePose} from './character.js';
+import {walkPosition} from './movement.js';
+import {drawFeeding} from './feeding-view.js';
+import {MENU,RECIPES,INGREDIENTS,MEALS,roomPose,ANTIDOTE_SECONDS} from './model.js';
+export const W=480,H=480;
+const C={ink:'#172218',muted:'#7b8a67',pale:'#eef3dc',green:'#d7eaa5',lime:'#a8d650',pink:'#f1a8bb',white:'#fbfcf4',line:'#b9caa0'};
+export const doorFrog={x:382,y:235,size:96};
+export const antidoteCard={x:145,y:350,w:190,h:66};
+const scenes={day:'周末白天',night:'周末凌晨',monday:'周一早八'};
+export function createRenderer(canvas,assets){
+ const c=canvas.getContext('2d');
+ const box=(x,y,w,h,r=12,fill=C.white,stroke=null)=>{c.beginPath();c.roundRect(x,y,w,h,r);if(fill){c.fillStyle=fill;c.fill();}if(stroke){c.strokeStyle=stroke;c.lineWidth=1.5;c.stroke();}};
+ const text=(s,x,y,size=18,color=C.ink,align='left',weight=500)=>{c.font=`${weight} ${size}px "PingFang SC", "Microsoft YaHei", sans-serif`;c.fillStyle=color;c.textAlign=align;c.textBaseline='middle';c.fillText(s,x,y);};
+ const sprite=(i,x,y,w,h=w)=>{const im=assets.sprites;const sw=im.width/4,sh=im.height/3;c.drawImage(im,(i%4)*sw,Math.floor(i/4)*sh,sw,sh,x,y,w,h);};
+ const tile=(image,index,cols,rows,x,y,w,h=w)=>{const sw=image.width/cols,sh=image.height/rows;c.drawImage(image,(index%cols)*sw,Math.floor(index/cols)*sh,sw,sh,x,y,w,h);};
+ const pose=(i,x,y,w,h=w)=>tile(assets.actions,i,4,4,x,y,w,h);
+ const food=(i,x,y,w,h=w)=>tile(assets.food,i,4,3,x,y,w,h);
+ const environment=(image,i)=>tile(image,i,2,2,0,0,W,H);
+ function walkingFrog(g,feetX,feetY,size,facing,moving){
+  const step=moving?Math.floor(g.clock*6)%2:0;
+  const draw=(x,y,w)=>food(10+step,x,y,w);
+  drawCharacter(c,draw,g,feetX-size*.46,feetY-size*.935,size,[32,63,121,49,16],facing);
+ }
+ const line=(x1,y1,x2,y2,color=C.line)=>{c.beginPath();c.strokeStyle=color;c.lineWidth=1;c.moveTo(x1,y1);c.lineTo(x2,y2);c.stroke();};
+ const bar=(x,y,w,value,color=C.lime)=>{box(x,y,w,9,5,'#d9e2ca');box(x,y,w*Math.max(.01,value/100),9,5,color);};
+ function status(g,title){box(0,0,W,34,0,C.green);text(title,15,18,17);line(0,34,480,34,'#8ca868');sprite(11,340,0,30,30);text(String(g.save.coins),373,18,16);box(443,11,23,12,3,null,C.ink);box(446,14,15,6,1,C.ink);}
+ function footer(labels,active=-1){box(0,438,W,42,0,C.green);line(0,438,W,438,'#9cb37a');for(let i=0;i<3;i++){const x=i*160;if(i>0)line(x,438,x,480,'#a5b887');if(i===active)box(x+4,442,152,34,8,'#eaf5ce');text((i===active?'▸ ':'')+labels[i],x+80,459,18,C.ink,'center',i===active?650:500);}}
+ const shopView=createShopView({c,box,text,food,status,footer,environment,assets});
+ function heading(s,sub){text(s,240,65,27,C.ink,'center',650);if(sub)text(sub,240,97,15,C.muted,'center');}
+ function room(g){
+  const action=roomPose(g);
+  const idx=action==='sleep'?1:['day','night','monday'].indexOf(g.save.scene);
+  environment(assets.rooms,idx);
+  if(action==='door'){
+   // The door panel occupies the far-right wall. Both front paws overlap it.
+   c.save();c.shadowColor='#32403660';c.shadowBlur=3;c.shadowOffsetX=3;
+   referencePose(c,assets.motion,g,2,doorFrog.x,doorFrog.y,doorFrog.size);c.restore();
+  }else if(action==='sleep'){
+   referencePose(c,assets.motion,g,0,200,175,120);
+  }else{
+   // The empty seat has a printed book. Cover it with the seat cushion while the frog is reading.
+   c.save();c.translate(121,378);c.rotate(-.24);
+   const cushion=c.createRadialGradient(-4,-5,1,0,0,39);cushion.addColorStop(0,'#829647');cushion.addColorStop(1,'#657e36');
+   c.fillStyle=cushion;c.beginPath();c.ellipse(0,0,34,19,0,0,Math.PI*2);c.fill();c.restore();
+   referencePose(c,assets.motion,g,1,55,274,128);
+  }
+  if(g.petTime>0){box(189,145,145,35,17,'#fffff1ed');text('呱，收到你的爱。',261,163,15,C.ink,'center');}
+
+ }
+ function location(g){
+  environment(assets.world,g.mode==='park'?1:0);
+  if(g.mode==='park'){
+   const stops=[[159,406],[133,235],[269,166],[331,262]],from=stops[g.pondStep],to=stops[(g.pondStep+1)%stops.length];
+   const t=g.parkJump>0?1-g.parkJump/1.4:0;
+   const x=from[0]+(to[0]-from[0])*t,y=from[1]+(to[1]-from[1])*t-88*Math.sin(Math.PI*t);
+   walkingFrog(g,x,y,55+y*.07,to[0]<from[0]?-1:1,t>0);
+   box(121,51,238,38,18,'#fffff0eb');text(g.parkJump>0?'扑通！跳一片荷叶。':'池塘边，快乐慢一点。',240,71,17,C.ink,'center');
+  }else if(g.mode==='travel'){
+   const p=walkPosition(g);walkingFrog(g,p.x,p.y,34+p.y*.071,p.facing,true);
+  }else{
+   const names=['调饮小店','呱呱商店','荷塘散步','回家发呆'];const points=[[107,196],[369,187],[358,345],[110,380]];
+   points.forEach(([x,y],i)=>{box(x-63,y-18,126,36,18,i===g.cursor?'#e8f7bff2':'#ffffefdb',i===g.cursor?'#517831':'#dae1c7');text((i===g.cursor?'▸ ':'')+names[i],x,y+1,16,C.ink,'center',650);});
+   const p=walkPosition(g);walkingFrog(g,p.x,p.y,34+p.y*.071,p.facing,false);
+  }
+ }
+ function toast(g){if(g.toastTime<=0||!g.toast)return;box(23,392,434,36,12,'#304515ee');text(g.toast,240,411,15,'#f6f8e9','center');}
+ function draw(g){
+ c.setTransform(2,0,0,2,0,0);c.clearRect(0,0,W,H);box(0,0,W,H,0,C.pale);
+ if(!g.powered){box(0,0,W,H,0,'#111a11');sprite(2,170,118,140,120);text('晚安，呱。',240,270,24,'#8fa87d','center');text('按侧边电源键，叫醒吉蛙。',240,308,15,'#59744d','center');return;}
+ if(g.mode==='home'){
+  room(g);status(g,scenes[g.save.scene]);text(`第 ${String(g.save.day).padStart(2,'0')} 天`,238,18,15,C.ink,'center');footer(['喂食','互动','睡觉'],g.cursor);
+ }else if(g.mode==='menu'){
+  status(g,'吉蛙的小世界');heading('今天想做什么？');
+  MENU.forEach((m,i)=>{const x=18+(i%3)*151,y=102+Math.floor(i/3)*130;box(x,y,142,119,14,i===g.cursor?'#dcefb5':'#f8faec',i===g.cursor?'#779c3d':'#ced9bd');sprite([6,5,2,11,3,0][i],x+39,y+8,65,66);text(m,x+71,y+95,17,C.ink,'center',i===g.cursor?650:500);});footer(['下一项','进入','回家']);
+ }else if(['map','travel','park'].includes(g.mode)){
+  location(g);status(g,g.mode==='park'?'荷塘散步':g.mode==='travel'?'出发啦 · 一起走走':'呱呱小镇');
+  footer(g.mode==='park'?['回小镇','跳一跳','回家']:g.mode==='travel'?['','走路中…','回家']:['选地点','去这里','回家']);
+ }else if(g.mode==='orders'){
+  environment(assets.world,2);box(10,43,460,377,20,'#f4f8e9ed');status(g,'调饮小店');heading('今日饮料订单','三星完成，解锁下一杯。');
+  RECIPES.forEach((r,i)=>{const y=120+i*77,locked=i>=g.save.unlocked;box(23,y,434,67,14,i===g.cursor?'#dfedbb':C.white,i===g.cursor?'#7b9b42':C.line);sprite(10,36,y+3,56,58);text(`0${i+1}`,106,y+21,13,C.muted);text(r.name,106,y+44,21,locked?'#99a38b':C.ink);text(locked?'未解锁':`${r.reward} 金币`,431,y+35,17,locked?'#9da790':C.ink,'right');});footer(['选订单','接单','小镇']);
+ }else if(g.mode==='ingredients'){
+  environment(assets.world,2);box(10,43,460,377,20,'#f4f8e9ed');status(g,'调饮小店 · 选配料');text(RECIPES[g.order].name,240,59,22,C.ink,'center',650);text('配方：'+RECIPES[g.order].items.map(i=>INGREDIENTS[i]).join(' + '),240,88,16,C.muted,'center');
+  for(let i=0;i<3;i++){const x=91+i*105;box(x,109,88,68,12,'#fffdf4','#b7c5a3');if(g.selected[i]!==undefined){food([4,3,5,1,7,6][g.selected[i]],x+23,110,42);text(INGREDIENTS[g.selected[i]],x+44,162,14,C.ink,'center',650);}else text('+',x+44,143,30,'#bec9aa','center');}
+  INGREDIENTS.forEach((s,i)=>{const x=21+(i%3)*153,y=193+Math.floor(i/3)*79;const chosen=g.selected.includes(i);box(x,y,139,67,13,i===g.cursor?'#e2efbf':C.white,i===g.cursor?'#70962e':'#ced8bd');food([4,3,5,1,7,6][i],x+9,y+7,50,50);text((chosen?'✓ ':'')+s,x+88,y+35,18,chosen?'#849a65':C.ink,'center',600);});footer(['选原料','加入','撤回']);
+ }else if(g.mode==='shake'){
+  status(g,'调饮小店 · 摇一摇');heading('SHAKE IT !','连续按黄键，摇出好心情。');
+  c.save();c.translate(240,205);c.rotate(Math.sin(g.modeTime*18)*.10*(g.modeTime<.3?1:0));sprite(5,-95,-91,190,170);c.restore();
+  box(58,298,364,23,12,'#d8e3c6');box(58,298,364*Math.max(.02,g.shakes/12),23,12,'#9cc34f');text(`${g.shakes} / 12`,240,310,15,C.ink,'center',650);text(`还剩 ${Math.ceil(g.remaining)} 秒`,240,346,17,C.muted,'center');footer(['摇一摇','用力摇！','重选']);
+ }else if(g.mode==='result'){
+  status(g,'调饮小店 · 试喝时间');heading(g.stars===3?'超好喝！呱。':g.stars===2?'还不错，再接再厉。':'下次按配方试试。');sprite(5,145,101,190,155);
+  text('★'.repeat(g.stars)+'☆'.repeat(3-g.stars),240,280,44,'#cb9c20','center');text(`出售可得 ${g.reward} 金币`,240,331,22,C.ink,'center',650);footer(['','确认出售','']);
+ }else if(['shop','wardrobe','collection'].includes(g.mode)){
+  shopView.draw(g);
+ }else if(g.mode==='feed'){
+  drawFeeding(g,{c,assets,box,text,food,pose,environment,status,footer});
+ }else if(g.mode==='sleep'){
+  room(g);status(g,'休息中 · 世界调成静音');box(90,343,300,66,14,'#f5f7e9ee');text(`精力 ${Math.round(g.save.energy)} / 100`,240,363,18,C.ink,'center');bar(113,386,254,g.save.energy);footer(['','睡饱起床','回家']);
+ }else if(g.mode==='poisoned'){
+  room(g);status(g,'毒蘑菇 · 吉蛙中毒了');
+  if(g.antidotePhase==='waiting'){
+   box(175,185,195,43,18,'#fffaf2ef','#b5bb9b');
+   text('点一下门上的吉蛙 ↘',272,207,16,C.ink,'center',600);
+   footer(['','找吉蛙','']);
+  }else if(g.antidotePhase==='ready'){
+   const {x,y,w,h}=antidoteCard;box(x,y,w,h,17,'#f3ffdb','#71954e');
+   c.drawImage(assets.antidote,x+15,y+6,54,54);text('喂解药',x+122,y+34,20,C.ink,'center',650);
+   footer(['','喂解药','']);
+  }else{
+   const t=Math.min(1,g.modeTime/ANTIDOTE_SECONDS),reach=Math.min(1,t/.48);
+   const x=220+188*reach,y=373-106*reach-35*Math.sin(reach*Math.PI);
+   c.save();c.globalAlpha=Math.min(1,(1-t)/.18);c.translate(x,y);c.rotate(reach*1.1);
+   c.drawImage(assets.antidote,-22,-30,44,49);c.restore();
+   if(t>.45&&t<.88){
+    const drop=(t-.45)/.43;
+    c.fillStyle='#8feabc';c.beginPath();c.arc(424+10*drop,260+26*drop,4*(1-.55*drop),0,Math.PI*2);c.fill();
+   }
+   footer(['','喝解药中…','']);
+  }
+ }else if(g.mode==='stats'){
+  status(g,'蛙蛙档案');
+  const level=shopLevel(g.save);
+  box(24,49,432,112,17,'#f8f8e8','#c1ceac');
+  drawCharacter(c,(x,y,w)=>food(10,x,y,w),g,43,61,98,[32,63,121,49,16]);
+  text('吉蛙 · 发呆练习生',160,82,22,C.ink,'left',700);
+  text('商店 Lv.'+level+(g.save.showcase?' · 满级展示':''),160,116,17,'#597247','left',650);
+  [['精力',g.save.energy],['饱腹',g.save.hunger],['快乐',g.save.happy]].forEach(([s,v],i)=>{
+    const y=192+i*31;text(s,49,y,17);bar(110,y-4,246,v,[C.lime,'#e3bd69',C.pink][i]);text(String(Math.round(v)),422,y,17,C.ink,'right');
+  });
+  box(24,279,432,145,15,'#e5edd3','#bdcba6');
+  text('完成任务 '+g.save.taskPoints+' 次',42,303,18,C.ink,'left',650);
+  text(level<3?'再做 '+(LEVEL_POINTS[level]-g.save.taskPoints)+' 个任务解锁 Lv.'+(level+1):'奖池已全部开放',438,303,14,'#61784c','right',600);
+  text('卖出一杯饮料，或在荷塘累计跳满四片荷叶，',42,338,15);
+  text('都算一个任务。荷塘每四跳可领 5 金币。',42,361,15);
+  text('已卖出 '+g.save.completed+' 杯饮料 · 配方 '+g.save.unlocked+' / 3',42,397,14,'#657954');
+  footer(['','回家','返回']);
+ }else if(g.mode==='album'){
+  status(g,'周末相册');if(g.album.length){const im=g.album[g.cursor%g.album.length];c.drawImage(im,68,68,344,344);text(`${g.cursor+1} / ${g.album.length} · 点击屏幕保存`,240,425,15,C.muted,'center');}else{sprite(3,155,100,170,160);text('把喜欢的瞬间留下来。',240,285,22,C.ink,'center');text('点蛙蛙的嘴，或按 P 拍照',240,325,17,C.muted,'center');}footer(['下一张','保存照片','回家']);
+ }
+ toast(g);
+ if(g.paused){box(0,0,W,H,0,'#24331cc0');text('暂停一下，呱。',240,200,26,'#f7f9ed','center');}
+ }
+ return {draw,sprite};
+}

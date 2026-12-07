@@ -1,0 +1,84 @@
+import * as THREE from 'three';
+import {artworkPoint, buildShell, faceAction, glass} from './rounded-shell.js';
+import {OrbitControls} from '/vendor/OrbitControls.js';
+
+function roundedShape(w,h,r){
+ const s=new THREE.Shape(),x=-w/2,y=-h/2;
+ s.moveTo(x+r,y);s.lineTo(x+w-r,y);s.quadraticCurveTo(x+w,y,x+w,y+r);s.lineTo(x+w,y+h-r);s.quadraticCurveTo(x+w,y+h,x+w-r,y+h);s.lineTo(x+r,y+h);s.quadraticCurveTo(x,y+h,x,y+h-r);s.lineTo(x,y+r);s.quadraticCurveTo(x,y,x+r,y);return s;
+}
+function solid(shape,depth,bevel=.06){const g=new THREE.ExtrudeGeometry(shape,{depth,bevelEnabled:bevel>0,bevelThickness:bevel,bevelSize:bevel,bevelSegments:6,curveSegments:28,steps:1});g.translate(0,0,-depth/2);g.computeVertexNormals();return g;}
+function label(text,w,h,color='#304719',size=48){
+ const c=document.createElement('canvas');c.width=1024;c.height=256;const x=c.getContext('2d');x.fillStyle=color;x.font=`600 ${size}px "PingFang SC",sans-serif`;x.textAlign='center';x.textBaseline='middle';x.fillText(text,512,128);
+ const t=new THREE.CanvasTexture(c);t.colorSpace=THREE.SRGBColorSpace;const m=new THREE.Mesh(new THREE.PlaneGeometry(w,h),new THREE.MeshBasicMaterial({map:t,transparent:true,depthWrite:false}));return m;
+}
+export function createDevicePreview({container,gameCanvas,artwork,onKey,onScreen,onPhoto,powered,paused}){
+ const scene=new THREE.Scene();scene.background=new THREE.Color('#f4f3ee');
+ const renderer=new THREE.WebGLRenderer({antialias:true,alpha:false});renderer.setPixelRatio(Math.min(devicePixelRatio,2));renderer.outputColorSpace=THREE.SRGBColorSpace;renderer.toneMapping=THREE.ACESFilmicToneMapping;renderer.toneMappingExposure=.95;renderer.shadowMap.enabled=true;renderer.shadowMap.type=THREE.PCFSoftShadowMap;renderer.shadowMap.autoUpdate=false;renderer.shadowMap.needsUpdate=true;
+ renderer.domElement.setAttribute('aria-label','可旋转的吉蛙三维模型，拖动旋转，滚轮或双指缩放');renderer.domElement.setAttribute('role','img');container.append(renderer.domElement);
+ const camera=new THREE.PerspectiveCamera(34,1,.1,100);const controls=new OrbitControls(camera,renderer.domElement);controls.enableDamping=true;controls.dampingFactor=.09;controls.enablePan=false;controls.minPolarAngle=.22;controls.maxPolarAngle=Math.PI-.22;controls.autoRotateSpeed=1.1;controls.target.set(0,.03,0);
+ scene.add(new THREE.HemisphereLight(0xfafff1,0x73805e,1.75));
+ const key=new THREE.DirectionalLight(0xffffff,2.15);key.position.set(4,7,6);key.castShadow=true;key.shadow.mapSize.set(2048,2048);key.shadow.camera.left=-5;key.shadow.camera.right=5;key.shadow.camera.top=5;key.shadow.camera.bottom=-5;key.shadow.normalBias=.015;key.shadow.radius=4;scene.add(key);
+ const fill=new THREE.DirectionalLight(0xe4f2ff,.85);fill.position.set(-5,2,-4);scene.add(fill);
+ const rim=new THREE.DirectionalLight(0xfaffef,1.05);rim.position.set(0,4,-5);scene.add(rim);
+ const toy=new THREE.Group();scene.add(toy);
+ const green=new THREE.MeshPhysicalMaterial({color:0x9ac639,roughness:.55,metalness:0,clearcoat:.18,clearcoatRoughness:.5});
+ const darkGreen=new THREE.MeshStandardMaterial({color:0x78a135,roughness:.76});
+ const black=new THREE.MeshStandardMaterial({color:0x19201a,roughness:.47});
+ function mesh(geometry,material,parent=toy){const m=new THREE.Mesh(geometry,material);m.castShadow=true;m.receiveShadow=true;parent.add(m);return m;}
+ const buttons=buildShell(toy,artwork,green);
+ const battery=mesh(solid(roundedShape(2.08,1.95,.18),.025,.012),new THREE.MeshStandardMaterial({color:0x92c84a,roughness:.75}));battery.position.set(0,-.32,-.514);
+ const seam=mesh(solid(roundedShape(2.13,2,.2),.015,.006),new THREE.MeshStandardMaterial({color:0x618e2d,roughness:.7}));seam.position.set(0,-.32,-.502);
+ for(let i=0;i<5;i++){const vent=mesh(solid(roundedShape(.72,.035,.017),.012,.005),new THREE.MeshStandardMaterial({color:0x547c2a,roughness:1}));vent.position.set(0,.58+i*.1,-.51);}
+ const screwMat=new THREE.MeshStandardMaterial({color:0x527d27,roughness:.55});
+ for(const x of [-.89,.89])for(const y of [-1.18,.52]){const screw=mesh(new THREE.CylinderGeometry(.037,.037,.018,16),screwMat);screw.rotation.x=Math.PI/2;screw.position.set(x,y,-.54);}
+ const backBrand=label('JIWA POCKET',1.7,.33,'#456c24',62);backBrand.rotation.y=Math.PI;backBrand.position.set(0,-.02,-.547);toy.add(backBrand);
+ const backNote=label('呱，慢慢来。',1.24,.31,'#456c24',55);backNote.rotation.y=Math.PI;backNote.position.set(0,-.43,-.547);toy.add(backNote);
+ const loop=mesh(new THREE.TorusGeometry(.105,.036,12,32),darkGreen);loop.position.set(.05,1.83,-.19);
+ const glassWidth=glass.w;
+ const bezel=mesh(solid(roundedShape(glassWidth+.15,glassWidth+.15,.145),.042,.02),black);
+ bezel.position.copy(glass.center);bezel.position.z-=.035;
+ const screenGeometry=new THREE.ShapeGeometry(roundedShape(glassWidth,glassWidth,.105));
+ const pos=screenGeometry.attributes.position,uv=screenGeometry.attributes.uv;
+ for(let i=0;i<pos.count;i++)uv.setXY(i,pos.getX(i)/glassWidth+.5,pos.getY(i)/glassWidth+.5);
+ const texture=new THREE.CanvasTexture(gameCanvas);texture.colorSpace=THREE.SRGBColorSpace;texture.minFilter=THREE.LinearFilter;texture.magFilter=THREE.LinearFilter;texture.generateMipmaps=false;
+ const screen=mesh(screenGeometry,new THREE.MeshBasicMaterial({map:texture,toneMapped:false}));screen.position.copy(glass.center);screen.position.z+=.020;screen.userData.action='screen';screen.castShadow=false;
+ const powerGroup=new THREE.Group();powerGroup.position.copy(artworkPoint(622,400,.02));powerGroup.rotation.y=Math.PI/2;powerGroup.userData.action='power';toy.add(powerGroup);
+ const powerBase=mesh(solid(roundedShape(.29,.55,.08),.04,.015),darkGreen,powerGroup);
+ const powerSwitch=mesh(solid(roundedShape(.18,.24,.05),.04,.012),green,powerGroup);powerSwitch.position.set(0,.07,.045);
+ const pLabel=label('⏻',.23,.23,'#2b4415',100);pLabel.position.set(0,.065,.083);powerGroup.add(pLabel);
+ const floor=new THREE.Mesh(new THREE.PlaneGeometry(100,100),new THREE.ShadowMaterial({color:0x394b26,opacity:.1}));floor.rotation.x=-Math.PI/2;floor.position.y=-2.07;floor.receiveShadow=true;scene.add(floor);
+ let active=false,baseDistance=9,last=performance.now(),hadSize=false,dirty=true,lastTexture=0,lastPowered=null,lastPaused=null;let targetDirection=new THREE.Vector3(.22,.085,1).normalize();
+ function resize(){const w=container.clientWidth,h=container.clientHeight;if(w<2||h<2)return;renderer.setSize(w,h,false);camera.aspect=w/h;camera.updateProjectionMatrix();baseDistance=Math.max(4.7/(2*Math.tan(THREE.MathUtils.degToRad(17))),3.9/(2*Math.tan(THREE.MathUtils.degToRad(17))*camera.aspect))*1.1;controls.minDistance=baseDistance*.65;controls.maxDistance=baseDistance*1.8;if(!hadSize){camera.position.copy(targetDirection).multiplyScalar(baseDistance).add(controls.target);hadSize=true;}else{const dir=camera.position.clone().sub(controls.target).normalize();camera.position.copy(dir.multiplyScalar(Math.max(controls.minDistance,Math.min(baseDistance,controls.maxDistance)))).add(controls.target);}controls.update();}
+ controls.addEventListener('change',()=>{dirty=true;});
+ const observer=new ResizeObserver(()=>{resize();dirty=true;});observer.observe(container);
+ const raycaster=new THREE.Raycaster(),pointer=new THREE.Vector2(),starts=new Map();let multi=false;
+ function hitAt(x,y){const r=renderer.domElement.getBoundingClientRect();pointer.set((x-r.left)/r.width*2-1,-(y-r.top)/r.height*2+1);camera.updateMatrixWorld();raycaster.setFromCamera(pointer,camera);const hit=raycaster.intersectObject(toy,true)[0];if(!hit)return null;let object=hit.object;while(object&&!object.userData.action)object=object.parent;const action=object?.userData.action;return {action:action==='face'?faceAction(hit.uv):action,uv:hit.uv};}
+ renderer.domElement.addEventListener('pointerdown',e=>{
+  const start={x:e.clientX,y:e.clientY,dragged:false,held:false,timer:null,action:hitAt(e.clientX,e.clientY)?.action};starts.set(e.pointerId,start);
+  if(starts.size>1){multi=true;for(const value of starts.values())clearTimeout(value.timer);}
+  if(!multi&&start.action==='b'&&e.button===0)start.timer=setTimeout(()=>{if(!start.dragged&&starts.has(e.pointerId)){start.held=true;onKey('power');dirty=true;}},850);
+ });
+ renderer.domElement.addEventListener('pointermove',e=>{const start=starts.get(e.pointerId);if(start&&Math.hypot(e.clientX-start.x,e.clientY-start.y)>5){start.dragged=true;clearTimeout(start.timer);}});
+ renderer.domElement.addEventListener('pointerup',e=>{
+  const start=starts.get(e.pointerId);if(start)clearTimeout(start.timer);starts.delete(e.pointerId);const wasMulti=multi;if(!starts.size)multi=false;
+  if(!start||wasMulti||start.held||start.dragged||Math.hypot(start.x-e.clientX,start.y-e.clientY)>5||e.button>0)return;
+  const hit=hitAt(e.clientX,e.clientY);if(!hit||hit.action!==start.action)return;
+  if(hit.action==='screen'&&hit.uv)onScreen(hit.uv.x*480,(1-hit.uv.y)*480);else if(hit.action==='capture')onPhoto();else if(hit.action)onKey(hit.action);dirty=true;
+ });
+ renderer.domElement.addEventListener('pointercancel',e=>{clearTimeout(starts.get(e.pointerId)?.timer);starts.delete(e.pointerId);if(!starts.size)multi=false;});
+ renderer.domElement.addEventListener('webglcontextlost',e=>{e.preventDefault();document.dispatchEvent(new CustomEvent('jiwa-3d-unavailable'));});
+ function frame(now){
+  const dt=Math.min(.2,(now-last)/1000);last=now;
+  if(active&&!document.hidden){
+   const changed=controls.update(dt),on=powered(),pause=paused();
+   const needsTexture=on!==lastPowered||pause!==lastPaused||(on&&!pause&&now-lastTexture>1000/30);
+   if(needsTexture){texture.needsUpdate=true;lastTexture=now;lastPowered=on;lastPaused=pause;}
+   buttons.forEach((button,i)=>{const z=button.userData.restZ-(document.querySelector('#key-'+['a','b','c'][i]).classList.contains('pressed') ? .042 : 0);if(button.position.z!==z){button.position.z=z;dirty=true;renderer.shadowMap.needsUpdate=true;}});
+   const powerY=on ? .07 : -.07;if(powerSwitch.position.y!==powerY){powerSwitch.position.y=powerY;dirty=true;renderer.shadowMap.needsUpdate=true;}
+   if(changed||needsTexture||dirty){renderer.render(scene,camera);dirty=false;}
+  }
+  requestAnimationFrame(frame);
+ }
+ requestAnimationFrame(frame);
+ return {setActive(v){active=v;controls.enabled=v;if(v){resize();dirty=true;lastPowered=null;renderer.render(scene,camera);}},front(){controls.autoRotate=false;const damp=controls.enableDamping;controls.enableDamping=false;controls.update();camera.position.set(0,.03,baseDistance);controls.target.set(0,.03,0);controls.update();controls.enableDamping=damp;camera.updateMatrixWorld();if(active)renderer.render(scene,camera);},auto(){controls.autoRotate=!controls.autoRotate;return controls.autoRotate;},getState(){camera.updateMatrixWorld();return {active,autoRotate:controls.autoRotate,azimuth:Number(controls.getAzimuthalAngle().toFixed(3)),polar:Number(controls.getPolarAngle().toFixed(3)),distance:Number(camera.position.distanceTo(controls.target).toFixed(3)),webgl:true,buttons:buttons.map(button=>{const point=button.getWorldPosition(new THREE.Vector3()).project(camera),bounds=renderer.domElement.getBoundingClientRect();return {key:button.userData.action,x:Number((bounds.left+(point.x+1)*bounds.width/2).toFixed(2)),y:Number((bounds.top+(1-point.y)*bounds.height/2).toFixed(2))};})};}};
+}
