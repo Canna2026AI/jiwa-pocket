@@ -52,10 +52,10 @@ function drawSoup(c){
   sprout(c,55,43);
 }
 function drawHeadphones(c){
-  paint(c,'M18 54C12 4 83 -1 82 51L75 52C74 15 25 15 25 55Z','#e693a7');
-  paint(c,'M23 36Q32 14 54 16',null,'#fbd3d3',3);
-  c.save();c.translate(24,60);c.rotate(-.20);oval(c,0,0,11,17,'#d88a9e',ink,3);oval(c,2,0,5.5,12,'#efafbe',ink,2);c.restore();
-  c.save();c.translate(77,57);c.rotate(.16);oval(c,0,0,11,17,'#ecadbc',ink,3);oval(c,-2,0,5.5,12,'#f6c4cf',ink,2);c.restore();
+  paint(c,'M18 54C12 4 83 -1 82 51L75 52C74 15 25 15 25 55Z','#292e30');
+  paint(c,'M23 36Q32 14 54 16',null,'#858c8a',3);
+  c.save();c.translate(24,60);c.rotate(-.20);oval(c,0,0,11,17,'#23272b',ink,3);oval(c,2,0,5.5,12,'#52595c',ink,2);c.restore();
+  c.save();c.translate(77,57);c.rotate(.16);oval(c,0,0,11,17,'#373c3f',ink,3);oval(c,-2,0,5.5,12,'#73797a',ink,2);c.restore();
 }
 function drawLeafHat(c){
   paint(c,'M7 63Q13 53 24 48Q24 27 43 24Q74 14 78 47Q84 49 92 57Q88 66 68 66L57 60L60 68Q23 76 7 63Z','#94ae66');
@@ -85,7 +85,12 @@ function drawRaincoat(c){
   for(let i=0;i<3;i++)oval(c,52,51+i*9,1.6,1.6,'#79664d');
   paint(c,'M56 64L67 62L66 70L58 72Z','#efd086','#a7864f',1.6);
 }
-const icons={'honey-toast':drawToast,'berry-milk':drawMilk,'pumpkin-soup':drawSoup,headphones:drawHeadphones,'leaf-hat':drawLeafHat,'berry-beret':drawBeret,apron:drawApron,raincoat:drawRaincoat};
+function drawMask(c){
+  paint(c,'M13 28 Q16 12 44 12 Q78 8 88 23 Q96 41 86 68 Q78 88 52 91 Q25 89 15 72 Q6 52 13 28Z','#faf8ec','#494c40',2.8);
+  oval(c,26,39,7,11,'#a4cf77',ink,2);oval(c,77,36,7,11,'#a4cf77',ink,2);
+  oval(c,51,55,7,4,'#a4cf77',ink,1.8);oval(c,51,71,16,4,'#a4cf77',ink,1.8);
+}
+const icons={'sheet-mask':drawMask,'honey-toast':drawToast,'berry-milk':drawMilk,'pumpkin-soup':drawSoup,headphones:drawHeadphones,'leaf-hat':drawLeafHat,'berry-beret':drawBeret,apron:drawApron,raincoat:drawRaincoat};
 export function drawShopItem(c,id,x,y,size){
   const icon=icons[id];if(!icon)return;
   c.save();c.translate(x,y);c.scale(size/100,size/100);c.lineJoin='round';c.lineCap='round';icon(c);c.restore();

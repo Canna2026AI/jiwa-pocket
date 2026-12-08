@@ -45,7 +45,7 @@ export function walkPosition(g){
 // Origins coincide with the ingredient or appliance on the work surface.
 const stations = {
   bake:[129,218], pick:[132,222], brew:[151,229], dig:[106,259],
-  toast:[141,229], blend:[145,218], simmer:[127,207],
+  'stored-tea':[138,215],'stored-cake':[128,211],'stored-cookie':[130,225],toast:[141,229], blend:[145,218], simmer:[127,207],
 };
 export const MOUTH = [319,153];
 export const PREP_END = 1.12;

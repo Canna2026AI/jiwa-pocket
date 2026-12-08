@@ -5,6 +5,9 @@ import {drawShopItem} from './shop-art.js';
 import {drawCounter,drawStation,drawLadle} from './feeding-stations.js';
 
 const directions={
+  'stored-tea':['成品仓库','取出一杯奶茶','从仓库取出奶茶'],
+  'stored-cake':['成品仓库','取出一块小蛋糕','从仓库取出小蛋糕'],
+  'stored-cookie':['成品仓库','取出一块饼干','从仓库取出饼干'],
   bake:['小厨房','烤一盘草莓饼干','饼干烤好啦，拉出烤盘'],
   pick:['草莓园','摘一颗熟草莓','轻轻摘下红草莓'],
   brew:['茶水间','泡一杯清香茶','倒入热水，茶香出来了'],
@@ -36,7 +39,10 @@ export function feedControlAt(g,x,y){
 }
 function paintFood(c,assets,food,item,x,y,size,angle=0){
   c.save();c.translate(x,y);c.rotate(angle);
-  if(item.stocked)drawShopItem(c,item.id,-size/2,-size/2,size);
+  if(Number.isInteger(item.dish)){
+    const im=assets.orders,sw=im.width/3;
+    c.drawImage(im,sw*item.dish,0,sw,im.height,-size/2,-size/2,size,size);
+  }else if(item.stocked)drawShopItem(c,item.id,-size/2,-size/2,size);
   else if(item.poisonous)c.drawImage(assets.mushroom,-size/2,-size/2,size,size);
   else food(item.tile,-size/2,-size/2,size);
   c.restore();
@@ -52,7 +58,7 @@ function serve(c,g,item,meal){
     }
     return;
   }
-  const liquid=item.source==='brew'||item.source==='blend';
+  const liquid=item.source==='stored-tea'||item.source==='brew'||item.source==='blend';
   if(liquid){
     if(t>=2.58)return;
     const sip=clampUnit((t-REACH_MOUTH+.04)/.25);
@@ -91,7 +97,7 @@ export function drawFeeding(g,view){
   status(g,'喂吉蛙 · '+location);
   box(17,46,274,33,16,'#fffcedec','#b5b793');
   text('饱腹 '+Math.round(g.save.hunger)+'%   ·   快乐 '+Math.round(g.save.happy)+'%',154,64,16,'#435540','center',650);
-  const sipping=source==='brew'||source==='blend'||source==='simmer';
+  const sipping=source==='stored-tea'||source==='brew'||source==='blend'||source==='simmer';
   const verb=!running?'轻点'+(source==='pick'?'草莓株':source==='dig'?'泥土':'料理台')+' · '+action:
     t<PREP_END?preparation:t<REACH_MOUTH?'递到吉蛙嘴边…':t<3.4?(sipping?'咕嘟，咕嘟…':'啊呜，嚼一嚼…'):'吃好啦，谢谢你！';
   box(73,278,334,55,15,'#fffbe8f2','#b7b394');text(verb,240,295,17,'#465538','center',650);

@@ -10,18 +10,18 @@ function headphones(ctx,anchors,size,drawBody){
   const crownY=top-4*scale;
   const cup=(x,y,angle,near)=>{
     ctx.save();ctx.translate(x,y);ctx.rotate(angle);
-    ctx.fillStyle=near?'#fc98b7':'#e0779c';ctx.strokeStyle='#31272d';ctx.lineWidth=2.7*scale;
+    ctx.fillStyle=near?'#353a3c':'#23282b';ctx.strokeStyle='#171a1c';ctx.lineWidth=2.7*scale;
     ctx.beginPath();ctx.ellipse(0,0,span*.083,span*.137,0,0,Math.PI*2);ctx.fill();ctx.stroke();
     ctx.beginPath();ctx.ellipse(1*scale,0,span*.045,span*.094,0,0,Math.PI*2);
-    ctx.fillStyle='#ffc0d1';ctx.fill();ctx.restore();
+    ctx.fillStyle='#6a7171';ctx.fill();ctx.restore();
   };
   const band=()=>{
     ctx.beginPath();ctx.moveTo(lx,ly);
     ctx.bezierCurveTo(lx-2*scale,crownY+2*scale,cx-span*.16,crownY-5*scale,cx,crownY);
     ctx.bezierCurveTo(cx+span*.20,crownY-4*scale,rx,crownY+7*scale,rx,ry);
   };
-  ctx.lineCap='round';ctx.strokeStyle='#30272b';ctx.lineWidth=9*scale;band();ctx.stroke();
-  ctx.strokeStyle='#ffadc8';ctx.lineWidth=4.7*scale;band();ctx.stroke();
+  ctx.lineCap='round';ctx.strokeStyle='#171a1c';ctx.lineWidth=9*scale;band();ctx.stroke();
+  ctx.strokeStyle='#51585a';ctx.lineWidth=4.7*scale;band();ctx.stroke();
   cup(rx,ry,.10,false);drawBody();cup(lx+3*scale,ly,-.12,true);
 }
 
@@ -69,11 +69,28 @@ function hat(c,id,anchors,size){
   c.save();c.translate(x,y);c.rotate(-.085);drawShopItem(c,id,-span*.52,-span*.52,span);c.restore();
 }
 
+function sheetMask(c,anchors,size){
+  const [left,ly,right,ry,top]=anchors.map(n=>n*size/172);
+  const span=right-left;
+  c.save();c.translate((left+right)/2,(ly+ry)/2);
+  c.rotate(Math.atan2(ry-ly,span));c.scale(span,span);
+  const cap=Math.max(-.42,Math.min(-.2,(top-(ly+ry)/2)/span+.09));
+  const sheet=new Path2D();
+  sheet.moveTo(-.50,-.04);sheet.quadraticCurveTo(-.51,cap,-.25,cap);
+  sheet.bezierCurveTo(.06,cap-.04,.51,cap-.03,.52,-.02);
+  sheet.bezierCurveTo(.57,.40,.34,.59,.04,.59);
+  sheet.bezierCurveTo(-.31,.61,-.54,.39,-.50,-.04);sheet.closePath();
+  for(const [x,y,rx,ry] of [[-.34,0,.105,.15],[.36,0,.105,.15],[.04,.25,.075,.047],[.045,.42,.205,.056]]){
+    sheet.moveTo(x+rx,y);sheet.ellipse(x,y,rx,ry,0,0,Math.PI*2);sheet.closePath();
+  }
+  c.fillStyle='#fbfaf0';c.fill(sheet,'evenodd');c.lineWidth=.018;c.strokeStyle='#404737';c.stroke(sheet);c.restore();
+}
+
 export function drawCharacter(ctx,drawBody,g,x,y,size,anchors,facing=1,kind='walk'){
   ctx.save();ctx.translate(x,y);
   if(facing<0){ctx.translate(size,0);ctx.scale(-1,1);}
-  const {head,body}=g.save.wardrobe??{head:g.save.outfit,body:null};
-  const paint=()=>{drawBody(0,0,size);garment(ctx,body,kind,size);};
+  const {head,body,face}=g.save.wardrobe??{head:g.save.outfit,body:null};
+  const paint=()=>{drawBody(0,0,size);garment(ctx,body,kind,size);if(face==='sheet-mask')sheetMask(ctx,anchors,size);};
   if(head==='headphones')headphones(ctx,anchors,size,paint);
   else{paint();hat(ctx,head,anchors,size);}
   ctx.restore();

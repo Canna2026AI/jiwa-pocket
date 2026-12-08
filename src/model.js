@@ -1,19 +1,22 @@
+import {appetiteDay,checkAppetite,isHungry} from './appetite.js';
+export {isHungry};
 import {newPond,startCharge,releaseJump,cancelCharge,stepPond} from './pond.js';
 import {townRoute,routeLength,startMeal as beginFeeding,PREP_END,REACH_MOUTH} from './movement.js';
 export {beginFeeding};
-import {CATALOG, DRAW_COST, MEALS, drawPool, getFeedMenu, itemById, shopLevel, wardrobeItems} from './shop-catalog.js';
+import {CATALOG, DRAW_COST, MEALS, PRODUCTS, drawPool, getFeedMenu, itemById, shopLevel, wardrobeItems} from './shop-catalog.js';
 export {MEALS, CATALOG as GOODS} from './shop-catalog.js';
-export const SHAKE_SECONDS=6;
+export const MAKE_PRESSES=6;
 export const RECIPES=[{name:'招牌珍珠奶茶',action:'摇匀',items:[0,1,2],reward:36},{name:'草莓小蛋糕',action:'打发',items:[1,3,5],reward:48},{name:'蜂蜜饼干',action:'揉面',items:[1,4,5],reward:60}];
 export const INGREDIENTS=['茶叶','牛奶','珍珠','草莓','蜂蜜','面粉'];
-export const MENU=['出门逛逛','喂点好吃的','睡个好觉','呱呱商店','周末相册','蛙蛙档案','跳一跳'];
+export const MENU=['出门逛逛','喂点好吃的','睡个好觉','呱呱商店','周末相册','蛙蛙档案','跳一跳','衣柜','成品仓库'];
+export const MENU_MODES=['map','feed','sleep','shop','album','stats','park','wardrobe','warehouse'];
 const clamp=(n,a,b)=>Math.max(a,Math.min(b,n));
 const num=(n,d,a,b)=>Number.isFinite(n)?clamp(n,a,b):d;
 const count = (value, fallback=0) => Math.floor(num(value, fallback, 0, Number.MAX_SAFE_INTEGER));
 
 function restoreWardrobe(v, owned) {
  const previous = v.wardrobe ?? {head:v.outfit};
- const slots = {head:null, body:null};
+ const slots = {head:null, body:null, face:null};
  for (const slot of Object.keys(slots)) {
   const id = previous[slot];
   if (owned.includes(id) && itemById(id)?.slot === slot) slots[slot]=id;
@@ -22,7 +25,6 @@ function restoreWardrobe(v, owned) {
 }
 
 export const HUNGER_INTERVAL=5*60*1000;
-export const isHungry=save=>save.hunger<=10;
 function decayAppetite(save,now){
  const periods=Math.floor((now-save.lastHungerAt)/HUNGER_INTERVAL);
  if(periods<1)return false;
@@ -46,7 +48,8 @@ export function createGame(raw, options={}) {
  const now=options.now??Date.now();
  const completed=count(v.completed);
  const save={
-  adopted:v.adopted===true, poisoned:v.poisoned===true, coins:count(v.coins,80), energy:num(v.energy,78,0,100),
+  appetite:appetiteDay(v.appetite,now,options.random),lastFedAt:num(v.lastFedAt,0,0,now),
+  pendingDish:Number.isInteger(v.pendingDish)&&PRODUCTS[v.pendingDish]?v.pendingDish:null,adopted:v.adopted===true, poisoned:v.poisoned===true, coins:count(v.coins,80), energy:num(v.energy,78,0,100),
   hunger:num(v.hunger,72,0,100), happy:num(v.happy,86,0,100), unlocked:num(v.unlocked,1,1,3)|0,
   meetings:Object.fromEntries(Object.entries(v.meetings??{}).filter(([id,time])=>/^[a-f0-9-]{36}$/.test(id)&&Number.isFinite(time)&&time>now-3*86400000)),
   completed, taskPoints:count(v.taskPoints,completed), pondProgress:count(v.pondProgress)%4,
@@ -55,10 +58,13 @@ export function createGame(raw, options={}) {
   created:num(v.created,now,0,now), lastHungerAt:num(v.lastHungerAt,now,0,now), scene:v.scene==='night'?'night':'day'
  };
  const aged=decayAppetite(save,now);
- return {save,shopReceipt:null,feedItemId:null,mode:save.poisoned?'poisoned':'home',antidotePhase:'waiting',cursor:1,homeCursor:1,order:0,selected:[],shakes:0,remaining:SHAKE_SECONDS,stars:0,reward:0,clock:0,modeTime:0,toast:'',toastTime:0,powered:true,paused:false,album:[],feedTime:0,feedPhase:'idle',feedFood:0,feedRewarded:false,townNode:'square',travelTo:'',travelPath:[],travelDuration:1,feedFrom:[66,294],pond:null,jumps:0,petTime:0,dirty:aged||v.lastHungerAt!==save.lastHungerAt};
+ const reminder=checkAppetite(save,now),pending=save.pendingDish!==null;
+ return {save,shopReceipt:null,feedItemId:null,wardrobeFrom:'shop',mode:save.poisoned?'poisoned':pending?'result':'home',antidotePhase:'waiting',cursor:1,homeCursor:1,order:save.pendingDish??0,selected:[],shakes:0,stars:pending?3:0,reward:pending?RECIPES[save.pendingDish].reward:0,clock:0,modeTime:0,toast:'',toastTime:0,powered:true,paused:false,album:[],feedTime:0,feedPhase:'idle',feedFood:0,feedRewarded:false,townNode:'square',travelTo:'',travelPath:[],travelDuration:1,feedFrom:[66,294],pond:null,jumps:0,petTime:0,dirty:aged||reminder||v.appetite?.day!==save.appetite.day||v.lastHungerAt!==save.lastHungerAt};
 }
 export function serialize(g){return JSON.stringify(g.save);}
 export function go(g,mode,cursor=0){
+ if(mode==='wardrobe')g.wardrobeFrom=g.mode==='menu'?'menu':'shop';
+ if(mode==='orders'&&g.save.pendingDish!==null){g.order=g.save.pendingDish;g.stars=3;g.reward=RECIPES[g.order].reward;mode='result';}
  if(g.mode==='feed'&&mode!=='feed'){g.feedPhase='idle';g.feedTime=0;g.feedItemId=null;}
  if(g.mode==='shop')g.shopReceipt=null;
  if(mode==='park')g.pond=newPond();else if(g.mode==='park')g.pond=null;
@@ -82,16 +88,15 @@ export function roomPose(g){
  return null;
 }
 function prepareOrder(g){
- g.selected=[];g.shakes=0;g.remaining=SHAKE_SECONDS;g.stars=0;g.reward=0;
+ g.selected=[];g.shakes=0;g.stars=0;g.reward=0;
  go(g,'ingredients');
 }
 function finish(g){
  const recipe=RECIPES[g.order];
- g.stars=g.shakes>=8?3:g.shakes>=4?2:1;
- g.reward=Math.round(recipe.reward*[0,.35,.65,1][g.stars]);go(g,'result');
+ g.stars=3;g.reward=recipe.reward;g.save.pendingDish=g.order;g.dirty=true;go(g,'result');
 }
 export function drawCard(g, random=Math.random) {
- if (!g.powered || g.paused || g.mode!=='shop' || g.shopReceipt) return;
+ if (!g.powered || g.paused || g.mode!=='shop') return;
  if (g.save.coins<DRAW_COST) { say(g,'金币不足，卖出订单或跳上荷叶可赚金币。'); return; }
  const pool=drawPool(g.save);
  const item=pool[Math.floor(random()*pool.length)];
@@ -108,7 +113,7 @@ export function drawCard(g, random=Math.random) {
 
 function toggleWear(g) {
  const item=wardrobeItems(g.save)[g.cursor];
- if (!item) { go(g,'shop',1); return; }
+ if (!item) { go(g,g.wardrobeFrom,g.wardrobeFrom==='menu'?7:1); return; }
  const slots=g.save.wardrobe;
  slots[item.slot]=slots[item.slot]===item.id?null:item.id;
  g.save.outfit=slots.head==='headphones'?'headphones':'none';
@@ -129,7 +134,7 @@ function awardTask(g, coins, title) {
  g.save.coins+=coins;
  g.dirty=true;
  const level=shopLevel(g.save);
- say(g,title+' +'+coins+' 金币'+(level>previous?' · 商店升到 Lv.'+level:''));
+ say(g,title+(coins?' +'+coins+' 金币':'')+(level>previous?' · 商店升到 Lv.'+level:''));
 }
 
 export function touchSickFrog(g){
@@ -152,18 +157,21 @@ export function input(g,key){
   return;
  }
  if(g.mode==='shop'&&g.shopReceipt){
-  if(key==='b') openReward(g);
-  else if(key==='a'||key==='c') g.shopReceipt=null;
+  if(key==='b')drawCard(g);
+  else if(key==='a')openReward(g);
+  else if(key==='c')g.shopReceipt=null;
   return;
  }
  if(key==='c'){
-  if(g.mode==='wardrobe'||g.mode==='collection'){go(g,'shop',g.mode==='wardrobe'?1:2);return;}
+  if(g.mode==='wardrobe'){go(g,g.wardrobeFrom,g.wardrobeFrom==='menu'?7:1);return;}
+  if(g.mode==='warehouse'){go(g,'menu',8);return;}
+  if(g.mode==='collection'){go(g,'shop',2);return;}
   if(g.mode==='home'){say(g,'已经到家啦，呱。');return;}
   if(g.mode==='ingredients'&&g.selected.length){g.selected.pop();return;}
   if(['ingredients','orders','shop'].includes(g.mode)){go(g,'map');return;}
-  if(g.mode==='shake'){const last=g.selected.pop();go(g,'ingredients',last??0);g.shakes=0;g.remaining=SHAKE_SECONDS;return;}
+  if(g.mode==='shake'){const last=g.selected.pop();go(g,'ingredients',last??0);g.shakes=0;return;}
   if(g.mode==='recipeFailed'){go(g,'orders',g.order);return;}
-  if(g.mode==='result'){say(g,'先确认出售，再带金币回家。');return;}
+  if(g.mode==='result'){say(g,'按粉键卖出，或按黄键保留。');return;}
   if(g.mode==='sleep'){wakeUp(g);return;}
   go(g,'home',1);return;
  }
@@ -173,7 +181,7 @@ export function input(g,key){
  }
  if(g.mode==='menu'){
   if(key==='a')g.cursor=(g.cursor+1)%MENU.length;
-  if(key==='b')go(g,['map','feed','sleep','shop','album','stats','park'][g.cursor]);return;
+  if(key==='b')go(g,MENU_MODES[g.cursor]);return;
  }
  if(g.mode==='map'){
   if(key==='a')g.cursor=(g.cursor+1)%4;
@@ -196,13 +204,28 @@ export function input(g,key){
   if(key==='a')g.cursor=(g.cursor+1)%6;
   if(key==='b'){if(g.selected.includes(g.cursor)){say(g,'这份已经放过啦。');return;}g.selected.push(g.cursor);
    if(!RECIPES[g.order].items.includes(g.cursor)){g.reward=0;g.stars=0;go(g,'recipeFailed');return;}
-   if(g.selected.length===3){go(g,'shake');g.remaining=SHAKE_SECONDS;g.shakes=0;}}return;
+   if(g.selected.length===3){go(g,'shake');g.shakes=0;}}return;
  }
  if(g.mode==='shake'){
-  if(key==='b'||key==='a'){g.shakes++;g.modeTime=0;if(g.shakes>=12)finish(g);}return;
+  if(key==='b'||key==='a'){g.shakes++;g.modeTime=0;if(g.shakes>=MAKE_PRESSES)finish(g);}return;
  }
- if(g.mode==='result'&&key==='b'){
-  g.save.completed++;if(g.stars===3)g.save.unlocked=Math.min(3,Math.max(g.save.unlocked,g.order+2));g.save.energy=clamp(g.save.energy-6,0,100);g.save.happy=clamp(g.save.happy+5,0,100);g.dirty=true;go(g,'orders',Math.min(g.order+1,g.save.unlocked-1));awardTask(g,g.reward,'卖出啦！');return;
+ if(g.mode==='result'&&(key==='a'||key==='b')){
+  if(g.save.pendingDish===null)return;
+  const kept=key==='b',product=PRODUCTS[g.order];
+  g.save.pendingDish=null;
+  if(kept)g.save.inventory[product.id]=(g.save.inventory[product.id]??0)+1;
+  g.save.completed++;g.save.unlocked=Math.min(3,Math.max(g.save.unlocked,g.order+2));
+  g.save.energy=clamp(g.save.energy-6,0,100);g.save.happy=clamp(g.save.happy+5,0,100);
+  go(g,'orders',Math.min(g.order+1,g.save.unlocked-1));
+  awardTask(g,kept?0:g.reward,kept?product.name+'已入仓':'卖出啦！');return;
+ }
+ if(g.mode==='warehouse'){
+  if(key==='a')g.cursor=(g.cursor+1)%PRODUCTS.length;
+  if(key==='b'){
+   const product=PRODUCTS[g.cursor],i=getFeedMenu(g.save).findIndex(m=>m.id===product.id);
+   if(i<0){say(g,'仓库里还没有'+product.name+'。');return;}
+   go(g,'feed',i);beginFeeding(g);
+  }return;
  }
  if(g.mode==='shop'){
   if(key==='a')g.cursor=(g.cursor+1)%3;
@@ -241,7 +264,8 @@ export function wakeUp(g){
  go(g,'home',1);g.toastTime=0;
 }
 export function tick(g,dt,now=Date.now()){
- if(decayAppetite(g.save,now)){
+ const decayed=decayAppetite(g.save,now);
+ if(checkAppetite(g.save,now)||decayed){
   g.dirty=true;
   if(g.mode==='sleep'&&isHungry(g.save))go(g,'home',1);
  }
@@ -276,6 +300,7 @@ export function tick(g,dt,now=Date.now()){
     }
     const hungry=isHungry(g.save);
     g.save.hunger=clamp(g.save.hunger+meal.hunger,0,100);
+    g.save.appetite.asking=false;g.save.lastFedAt=now;
     g.save.happy=clamp(g.save.happy+meal.happy,0,100);
     if(hungry)say(g,'有力气啦！呱。');
     g.dirty=true;
@@ -283,7 +308,6 @@ export function tick(g,dt,now=Date.now()){
   }
   if(g.feedTime>=4.6)g.feedPhase='idle';
  }
- if(g.mode==='shake'){g.remaining=Math.max(0,g.remaining-dt);if(g.remaining<=0)finish(g);}
  if(g.mode==='sleep'){
   g.save.energy=clamp(g.save.energy+dt*4,0,100);g.dirty=true;
   if(g.save.energy===100){g.save.scene='day';wakeUp(g);say(g,'睡饱啦！天亮了，呱。');}

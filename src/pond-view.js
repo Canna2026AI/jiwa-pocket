@@ -22,6 +22,22 @@ function lily(c,x,y,r,flower){
   ellipse(c,x-r*.62,y-5,2.4,2,'#edba57');
  }
 }
+function landingCoin(c,text,p,x,y){
+ const elapsed=p.introTime-p.lastLanding;
+ if(!(elapsed>=0&&elapsed<1.1))return;
+ const fly=Math.max(0,Math.min(1,(elapsed-.47)/.63)),ease=fly*fly;
+ const cx=x+30+(309-x-30)*ease,cy=y-51+(66-y+51)*ease-22*Math.sin(Math.min(1,elapsed/.47)*Math.PI/2)*(1-ease);
+ c.save();c.globalAlpha=Math.min(1,(1.1-elapsed)/.13);
+ const rx=8+3*Math.abs(Math.cos(elapsed*10));
+ ellipse(c,cx+1.6,cy+1.6,rx+1,12,'#885717');ellipse(c,cx,cy,rx,11.8,'#e7a62a');
+ ellipse(c,cx,cy-1,rx*.78,8.9,'#ffdf62');
+ c.strokeStyle='#b47819';c.lineWidth=2;c.beginPath();c.moveTo(cx,cy-5);c.lineTo(cx,cy+4);c.stroke();
+ if(fly<.75){
+  c.lineWidth=3.2;c.font='bold 19px sans-serif';c.strokeStyle='#fffbe6';c.textAlign='left';c.textBaseline='middle';c.strokeText('+1',cx+15,cy);
+  text('+1',cx+15,cy,19,'#785119','left',750);
+ }
+ c.restore();
+}
 export function drawPond(g,{c,box,text,walkingFrog,hero}){
  const p=g.pond,screen=x=>101+x-p.camera;
  const water=c.createLinearGradient(0,30,90,440);
@@ -81,8 +97,6 @@ export function drawPond(g,{c,box,text,walkingFrog,hero}){
     ellipse(c,fx-2,fy-2,2.8,1.5,'#f2f6df',-.7);ellipse(c,fx+1,fy,2,1.5,'#506955');}
   }
   c.restore();
-  const since=p.introTime-p.lastLanding;
-  if(since>=0&&since<.8){c.save();c.globalAlpha=Math.min(1,(.8-since)*4);text('+1',frogX+26,frogY-47-18*since,19,'#795b12','center',750);c.restore();}
 
  }
  box(17,48,170,34,17,'#fcfaeae8','#aac69d');
@@ -93,7 +107,8 @@ export function drawPond(g,{c,box,text,walkingFrog,hero}){
   box(96,114,288,84,20,'#fffbedf5','#91ad85');text('扑通，落水啦！',240,140,23,'#385840','center',700);
   text('本次 '+p.steps+' 片 · 点一下再闯一次',240,173,16,'#587151','center');return;
  }
- if(p.phase==='ascent'){drawAscent(c,p,hero,text);return;}
+ if(p.phase==='ascent')drawAscent(c,p,hero,text);
+ landingCoin(c,text,p,screen(p.current.x),p.current.y);
  if(p.steps===0&&p.phase==='ready'){
   box(96,343,288,37,18,'#fffbeddf','#a7c1a0');
   text('按住蓄力，松开跳向下一片荷叶',240,362,16,'#385840','center',650);

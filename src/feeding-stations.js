@@ -206,6 +206,10 @@ function soupPot(c,p,running,meal,time,ingredient){
 }
 const stations={pick:berryBed,dig:mushroomBed,bake:oven,brew:teapot,toast:toastStation,blend:blender,simmer:soupPot};
 export function drawStation(c,source,p,time,running,from,meal,ingredient){
+  if(source.startsWith('stored-')){
+    oval(c,from[0],from[1]+24,48,10,'#e8d5a6','#9a8458');
+    if(!running||p<1)meal(from[0],from[1]-4*Math.sin(p*Math.PI),60,0);return;
+  }
   if(source==='pick'||source==='dig')stations[source](c,p,time,running,from,meal);
   else stations[source](c,p,running,meal,time,ingredient);
 }

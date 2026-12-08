@@ -1,13 +1,14 @@
+import {drawInteractionList} from './interaction-list.js';
 import {drawDrowsy} from './drowsy.js';
 import {drawAdoption} from './adoption.js';
 import {drawMeeting} from './meeting-view.js';
 import {drawPond} from './pond-view.js';
 import {createShopView} from './shop-view.js';
-import {shopLevel,CATALOG} from './shop-catalog.js';
+import {shopLevel,CATALOG,PRODUCTS} from './shop-catalog.js';
 import {drawCharacter,referencePose} from './character.js';
 import {walkPosition} from './movement.js';
 import {drawFeeding} from './feeding-view.js';
-import {MENU,RECIPES,INGREDIENTS,MEALS,roomPose,ANTIDOTE_SECONDS} from './model.js';
+import {MAKE_PRESSES,RECIPES,INGREDIENTS,MEALS,roomPose,ANTIDOTE_SECONDS} from './model.js';
 export const W=480,H=480;
 const C={ink:'#172218',muted:'#7b8a67',pale:'#eef3dc',green:'#d7eaa5',lime:'#a8d650',pink:'#f1a8bb',white:'#fbfcf4',line:'#b9caa0'};
 export const doorFrog={x:382,y:235,size:96};
@@ -51,13 +52,18 @@ export function createRenderer(canvas,assets){
    c.save();c.shadowColor='#32403660';c.shadowBlur=3;c.shadowOffsetX=3;
    referencePose(c,assets.motion,g,2,doorFrog.x,doorFrog.y,doorFrog.size);c.restore();
   }else if(action==='hungry'){
-   // An awake frog on the pillow calls for food, even in the daytime room.
-   c.save();c.translate(251,233);c.rotate(.98);
-   const asking=Math.sin(g.clock*4)>.32;
-   const face=asking?13:12;
-   drawCharacter(c,(x,y,w)=>pose(face,x,y,w),g,-52,-65,101,[35,67,132,49,21],1,'feed');c.restore();
-   box(128,134,206,38,16,'#fffbeaef','#a5b489');
-   text('肚子饿啦… 点我喂食',231,154,17,'#425733','center',650);
+   const beat=g.clock%1.1,frame=beat<.55?0:1;
+   const sob=Math.sin(g.clock*13);
+   c.save();c.translate(259,267);c.scale(1+sob*.018,1-sob*.027);
+   drawCharacter(c,(x,y,w)=>c.drawImage(assets.cry,frame*220,0,220,180,x,y,w,w*180/220),g,-66,-95,132,[76,35,147,26,10]);
+   c.restore();
+   for(let i=0;i<2;i++){
+    const fall=(g.clock*1.45+i*.47)%1;
+    c.save();c.globalAlpha=(1-fall)*.9;c.fillStyle='#74e4ed';c.strokeStyle='#27575a';c.lineWidth=1;
+    c.beginPath();c.ellipse(242+i*61+fall*2,203+32*fall*fall,2.6,3.8,0,0,Math.PI*2);c.fill();c.stroke();c.restore();
+   }
+   box(137,125,202,37,16,'#fffbeaef','#a5b489');
+   text('咕咕… 点我喂食',238,144,17,'#425733','center',650);
   }else if(action==='sleep'){
    referencePose(c,assets.motion,g,0,200,175,120);
   }else{
@@ -94,12 +100,7 @@ export function createRenderer(canvas,assets){
  if(g.mode==='home'){
   room(g);status(g,scenes[g.save.scene]);text(`第 ${String(g.save.day).padStart(2,'0')} 天`,238,18,15,C.ink,'center');footer(['喂食','互动',roomPose(g)==='hungry'?'找吃的':'睡觉'],g.cursor);
  }else if(g.mode==='menu'){
-  status(g,'吉蛙的小世界');heading('今天想做什么？');
-  MENU.slice(0,6).forEach((m,i)=>{const x=18+(i%3)*151,y=102+Math.floor(i/3)*130;box(x,y,142,119,14,i===g.cursor?'#dcefb5':'#f8faec',i===g.cursor?'#779c3d':'#ced9bd');sprite([6,5,2,11,3,0][i],x+39,y+8,65,66);text(i===2&&g.save.hunger<=10?'找点吃的':m,x+71,y+95,17,C.ink,'center',i===g.cursor?650:500);});
-  const sel=g.cursor===6;
-  box(18,359,444,65,15,sel?'#e4efbd':'#f7f5df',sel?'#70904d':'#c9d1aa');
-  food(10,179,372,38);text('跳一跳',259,392,21,'#49643e','center',700);
-  footer(['下一项','进入','回家']);
+  drawInteractionList(g,{box,text,status,footer});
  }else if(g.mode==='meeting'){
   drawMeeting(g,{c,box,text,status,footer});
  }else if(['map','travel','park'].includes(g.mode)){
@@ -113,9 +114,11 @@ export function createRenderer(canvas,assets){
   for(let i=0;i<3;i++){const x=91+i*105;box(x,109,88,68,12,'#fffdf4','#b7c5a3');if(g.selected[i]!==undefined){ingredient(g.selected[i],x+23,110,42);text(INGREDIENTS[g.selected[i]],x+44,162,14,C.ink,'center',650);}else text('+',x+44,143,30,'#bec9aa','center');}
   INGREDIENTS.forEach((s,i)=>{const x=21+(i%3)*153,y=193+Math.floor(i/3)*79;const chosen=g.selected.includes(i);box(x,y,139,67,13,i===g.cursor?'#e2efbf':C.white,i===g.cursor?'#70962e':'#ced8bd');ingredient(i,x+9,y+7,50);text((chosen?'✓ ':'')+s,x+88,y+35,18,chosen?'#849a65':C.ink,'center',600);});footer(['选原料','加入','撤回']);
  }else if(g.mode==='shake'){
-  const recipe=RECIPES[g.order];status(g,'调饮小店 · '+recipe.action);heading(recipe.name,'连续按黄键'+recipe.action+'，限时 6 秒。');
+  const recipe=RECIPES[g.order];status(g,'调饮小店 · '+recipe.action);heading(recipe.name,'按黄键'+recipe.action+'，共 '+MAKE_PRESSES+' 次');
   c.save();c.translate(240,205);c.rotate(Math.sin(g.modeTime*18)*.10*(g.modeTime<.3?1:0));dish(g.order,-85,-85,170);c.restore();
-  box(58,298,364,23,12,'#d8e3c6');box(58,298,364*Math.max(.02,g.shakes/12),23,12,'#9cc34f');text(`${g.shakes} / 12`,240,310,15,C.ink,'center',650);text(`还剩 ${Math.ceil(g.remaining)} 秒`,240,346,17,C.muted,'center');footer([recipe.action,recipe.action,'重选']);
+  for(let i=0;i<MAKE_PRESSES;i++)box(85+i*53,300,46,14,7,i<g.shakes?'#79a448':'#d6e1c5');
+  text(g.shakes+' / '+MAKE_PRESSES+' 次',240,345,22,C.ink,'center',700);
+  footer([recipe.action,recipe.action,'重选']);
  }else if(g.mode==='recipeFailed'){
   const t=g.modeTime;status(g,'调饮小店 · 订单失败');heading('配料放错啦','这份'+RECIPES[g.order].name+'制作失败');
   c.save();c.translate(240+Math.sin(t*35)*9*Math.exp(-t*4),208);c.rotate(-.15);c.globalAlpha=.65;dish(g.order,-69,-69,138);c.restore();
@@ -125,8 +128,20 @@ export function createRenderer(canvas,assets){
   box(120,332,240,59,16,'#e1edc0','#91aa68');text('重新配料',240,362,20,C.ink,'center',700);
   footer(['','重做这单','回订单']);
  }else if(g.mode==='result'){
-  status(g,'调饮小店 · 成品');heading(g.stars===3?'做得好，呱！':g.stars===2?'味道不错。':'下次再熟练一点。');dish(g.order,164,109,152);
-  text('★'.repeat(g.stars)+'☆'.repeat(3-g.stars),240,280,44,'#cb9c20','center');text(`出售可得 ${g.reward} 金币`,240,331,22,C.ink,'center',650);footer(['','确认出售','']);
+  status(g,'调饮小店 · 成品');heading(RECIPES[g.order].name+'做好啦！');
+  dish(g.order,158,105,164);text('★★★',240,284,33,'#bf8f21','center',700);
+  box(24,327,208,63,16,'#e2edc5','#8fa669');box(248,327,208,63,16,'#fff6db','#c2b98e');
+  text('卖出 · '+g.reward+' 金币',128,359,20,C.ink,'center',700);text('保留到仓库',352,359,20,C.ink,'center',650);
+  footer(['卖出','保留','']);
+ }else if(g.mode==='warehouse'){
+  status(g,'成品仓库');heading('做好的点心');
+  PRODUCTS.forEach((product,i)=>{
+   const y=102+i*82,n=g.save.inventory[product.id]??0;
+   box(22,y,436,70,14,g.cursor===i?'#e1edc4':C.white,g.cursor===i?'#839e5f':C.line);dish(i,36,y+4,62);
+   text(product.name,116,y+35,21,C.ink,'left',650);text('× '+n,430,y+35,20,n?'#49713b':C.muted,'right',650);
+  });
+  text('制作后选择「保留」，就会放在这里。',240,386,16,C.muted,'center');
+  footer(['下一份','取出喂食','返回']);
  }else if(['shop','wardrobe','collection'].includes(g.mode)){
   shopView.draw(g);
  }else if(g.mode==='feed'){

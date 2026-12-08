@@ -10,18 +10,26 @@ const freeMeals = [
 
 export const CATALOG = [
   {id:'honey-toast', name:'蜂蜜吐司', kind:'food', level:1, source:'toast', hunger:24, happy:9, desc:'烤至金黄，再淋上蜂蜜。'},
-  {id:'headphones', name:'粉色耳机', kind:'wear', level:1, slot:'head', desc:'柔软的粉色耳罩。'},
+  {id:'headphones', name:'黑色耳机', kind:'wear', level:1, slot:'head', desc:'哑黑头梁配软垫耳罩。'},
   {id:'apron', name:'奶油围裙', kind:'wear', level:1, slot:'body', desc:'为小小调饮师系上围裙。'},
   {id:'berry-milk', name:'草莓牛乳', kind:'food', level:2, source:'blend', hunger:22, happy:16, desc:'草莓切块，和牛奶一起搅匀。'},
+  {id:'sheet-mask', name:'补水面膜', kind:'wear', level:2, slot:'face', desc:'给吉蛙敷一张清凉的白面膜。'},
   {id:'leaf-hat', name:'荷叶帽', kind:'wear', level:2, slot:'head', desc:'戴一片莲叶去池塘。'},
   {id:'pumpkin-soup', name:'南瓜浓汤', kind:'food', level:3, source:'simmer', hunger:30, happy:7, desc:'把南瓜块煮成一碗浓汤。'},
   {id:'berry-beret', name:'草莓贝雷帽', kind:'wear', level:3, slot:'head', desc:'一顶红彤彤的草莓软帽。'},
   {id:'raincoat', name:'雨衣', kind:'wear', level:3, slot:'body', desc:'出门踩水时穿的轻便雨衣。'},
 ];
 
+export const PRODUCTS=[
+  {id:'made-tea',name:'招牌珍珠奶茶',source:'stored-tea',hunger:26,happy:17},
+  {id:'made-cake',name:'草莓小蛋糕',source:'stored-cake',hunger:38,happy:19},
+  {id:'made-cookie',name:'蜂蜜饼干',source:'stored-cookie',hunger:32,happy:15},
+].map((item,dish)=>({...item,dish,stocked:true}));
+
 export const MEALS = [
   ...freeMeals,
   ...CATALOG.filter(item => item.kind === 'food').map(item => ({...item, stocked:true})),
+  ...PRODUCTS,
 ].map((item, index) => ({...item, index}));
 
 const items = new Map([...CATALOG, ...MEALS].map(item => [item.id, item]));

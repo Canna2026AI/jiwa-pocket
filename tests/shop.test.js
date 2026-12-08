@@ -70,17 +70,17 @@ test('receipt award is immediate, insufficient balance and repeated attempts nev
 
 test('wearing a coat and hat together survives reload; unequipping one leaves the other on',()=>{
  const g=createGame(JSON.stringify({coins:35,owned:['headphones'],outfit:'headphones'}));
- assert.deepEqual(g.save.wardrobe,{head:'headphones',body:null});
+ assert.deepEqual(g.save.wardrobe,{head:'headphones',body:null,face:null});
  for(const id of ['raincoat','leaf-hat']){
-  go(g,'shop');drawItem(g,id);input(g,'b');
+  go(g,'shop');drawItem(g,id);input(g,'a');
   assert.equal(wardrobeItems(g.save)[g.cursor].id,id);
   input(g,'b');
  }
  const restored=createGame(serialize(g));
- assert.deepEqual(restored.save.wardrobe,{head:'leaf-hat',body:'raincoat'});
+ assert.deepEqual(restored.save.wardrobe,{head:'leaf-hat',body:'raincoat',face:null});
  const index=wardrobeItems(restored.save).findIndex(item=>item.id==='raincoat');
  go(restored,'wardrobe',index);input(restored,'b');
- assert.deepEqual(restored.save.wardrobe,{head:'leaf-hat',body:null});
+ assert.deepEqual(restored.save.wardrobe,{head:'leaf-hat',body:null,face:null});
  assert.ok(restored.save.owned.includes('raincoat'));
  assert.ok(restored.save.owned.includes('headphones'));
  assert.equal(restored.save.coins,25);
@@ -89,7 +89,7 @@ test('wearing a coat and hat together survives reload; unequipping one leaves th
 test('stackable meal cards are spent exactly once on swallowing, including sparse meal menus',()=>{
  const g=createGame(JSON.stringify({hunger:10}));
  go(g,'shop');drawItem(g,'pumpkin-soup');input(g,'c');
- drawItem(g,'pumpkin-soup');input(g,'b');
+ drawItem(g,'pumpkin-soup');input(g,'a');
  assert.equal(g.cursor,4);
  assert.equal(g.save.inventory['pumpkin-soup'],2);
  beginFeeding(g);assert.equal(g.feedFood,6);
@@ -116,7 +116,7 @@ test('old save migration keeps the player economy, equipped headphones and recip
  assert.equal(save.unlocked,2);
  assert.equal(save.taskPoints,4);
  assert.deepEqual(save.owned,['headphones']);
- assert.deepEqual(save.wardrobe,{head:'headphones',body:null});
+ assert.deepEqual(save.wardrobe,{head:'headphones',body:null,face:null});
  assert.equal(save.outfit,'headphones');
  assert.deepEqual(save.inventory,{});
 });
@@ -126,10 +126,10 @@ test('selling an order and finishing the pond challenge share the same growth tr
  for(const k of ['b','b','b'])input(g,k);
  tick(g,2);input(g,'b');
  for(const k of ['b','a','b','a','b'])input(g,k);
- for(let i=0;i<12;i++)input(g,'b');
+ for(let i=0;i<6;i++)input(g,'b');
  assert.equal(g.mode,'result');
  assert.equal(g.save.taskPoints,0);
- input(g,'b');assert.equal(g.save.taskPoints,1);
+ input(g,'a');assert.equal(g.save.taskPoints,1);
  assert.equal(g.save.coins,116);
  input(g,'b');assert.equal(g.save.taskPoints,1);
  go(g,'park');
@@ -151,4 +151,31 @@ test('catalog counts distinct prizes, remembers eaten food, and migrates wearabl
  for(let i=0;i<2;i++){go(g,'feed',4);beginFeeding(g);tick(g,5);}
  assert.equal(g.save.inventory['honey-toast'],undefined);
  assert.deepEqual(createGame(serialize(g)).save.collected.sort(),['berry-milk','headphones','honey-toast']);
+});
+
+test('retain a finished order once, reload the warehouse and feed it without changing the collection',()=>{
+ const g=createGame();g.order=1;go(g,'ingredients');
+ for(const i of [1,3,5]){g.cursor=i;input(g,'b');}
+ for(let i=0;i<6;i++)input(g,'b');
+ const done=createGame(serialize(g));assert.equal(done.mode,'result');input(done,'b');
+ assert.equal(done.save.coins,80);assert.equal(done.save.taskPoints,1);
+ assert.equal(done.save.inventory['made-cake'],1);
+ const stored=createGame(serialize(done));go(stored,'warehouse',1);input(stored,'b');
+ assert.equal(stored.feedItemId,'made-cake');tick(stored,4.7);
+ assert.equal(stored.save.inventory['made-cake'],undefined);
+ assert.deepEqual(stored.save.collected,[]);
+});
+
+test('the confirm key draws one new card per press, including during the flip',()=>{
+ const g=createGame(JSON.stringify({coins:15}));go(g,'shop');
+ for(const coins of [10,5,0]){input(g,'b');assert.equal(g.save.coins,coins);assert.ok(g.shopReceipt);}
+ const save=serialize(g);input(g,'b');assert.equal(serialize(g),save);
+});
+
+test('interactive wardrobe returns to the same list row and keeps mask and headphones equipped',()=>{
+ const g=createGame(JSON.stringify({owned:['sheet-mask','headphones']}));
+ go(g,'menu',7);input(g,'b');assert.equal(g.mode,'wardrobe');
+ input(g,'b');input(g,'a');input(g,'b');input(g,'c');
+ assert.equal(g.mode,'menu');assert.equal(g.cursor,7);
+ assert.deepEqual(createGame(serialize(g)).save.wardrobe,{head:'headphones',body:null,face:'sheet-mask'});
 });

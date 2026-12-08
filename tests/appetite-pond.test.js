@@ -5,15 +5,15 @@ import {jumpRange} from '../src/pond.js';
 import {MEALS} from '../src/shop-catalog.js';
 
 test('absence and time at home use the same hunger clock; old saves retain their food and coins',()=>{
- const now=Date.now(),g=createGame(JSON.stringify({scene:'monday',coins:125,hunger:16}),{now});
+ const now=new Date(2026,11,8,6).getTime(),g=createGame(JSON.stringify({scene:'monday',coins:125,hunger:6}),{now});
  assert.equal(g.save.scene,'day');setScene(g,'monday');assert.equal(g.save.scene,'day');
- assert.equal(g.save.hunger,16);assert.equal(g.save.coins,125);
+ assert.equal(g.save.hunger,6);assert.equal(g.save.coins,125);
  requestSleep(g);tick(g,.1,now+HUNGER_INTERVAL*3+42);
- assert.equal(roomPose(g),'hungry');assert.equal(g.save.hunger,10);
+ assert.equal(roomPose(g),'hungry');assert.equal(g.save.hunger,0);
  const restored=createGame(serialize(g),{now:now+HUNGER_INTERVAL*4+1});
- assert.equal(restored.save.hunger,8);assert.equal(roomPose(restored),'hungry');
+ assert.equal(restored.save.hunger,0);assert.equal(roomPose(restored),'hungry');
  requestSleep(restored);assert.equal(restored.mode,'feed');
- tick(restored,.5,now+HUNGER_INTERVAL*4+500);assert.equal(restored.save.hunger,8);
+ tick(restored,.5,now+HUNGER_INTERVAL*4+500);assert.equal(restored.save.hunger,0);
 });
 
 test('each ordinary meal restores its own stats on swallowing; consecutive meals stack and cap at 100',()=>{
@@ -54,4 +54,24 @@ test('short and overlong jumps fall in; restarts reset distance but keep all pri
   assert.equal(g.pond.phase,'ready');assert.equal(g.save.coins,103);
  }
  land();assert.equal(g.save.coins,104);assert.equal(g.save.taskPoints,6);
+});
+
+test('two daytime reminders survive reload and feeding; zero at night waits for daytime',()=>{
+ const now=new Date(2026,11,8,8).getTime(),hours=3600000;
+ let g=createGame(JSON.stringify({hunger:24,lastHungerAt:now}),{now,random:()=>.5});
+ const [morning,afternoon]=g.save.appetite.times;
+ assert.equal(morning,now+1.5*hours);assert.equal(afternoon,now+7.5*hours);
+ function visit(time){
+  g.save.hunger=24;g.save.lastHungerAt=time;
+  tick(g,.01,time);
+ }
+ function feed(time){
+  go(g,'feed',1);beginFeeding(g);tick(g,4.7,time);input(g,'c');
+  assert.equal(roomPose(g),'book');
+ }
+ visit(morning);assert.equal(roomPose(g),'hungry');feed(morning);
+ g=createGame(serialize(g),{now:morning+hours});visit(morning+hours);
+ assert.equal(roomPose(g),'book');visit(afternoon);assert.equal(roomPose(g),'hungry');
+ feed(afternoon);visit(afternoon+hours);assert.equal(roomPose(g),'book');assert.equal(g.save.appetite.used,3);
+ setScene(g,'night');g.save.hunger=0;assert.equal(roomPose(g),'drowsy');setScene(g,'day');assert.equal(roomPose(g),'hungry');
 });

@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {randomUUID} from 'node:crypto';
 import {meetingService,memoryRooms} from '../server/meetings.js';
-import {createGame,go,input,tick,rewardMeeting,serialize,SHAKE_SECONDS} from '../src/model.js';
+import {createGame,go,input,tick,rewardMeeting,serialize,MAKE_PRESSES} from '../src/model.js';
 
 test('only distinct devices with recent impacts on the same network pair; retries reuse the reward',async()=>{
  let now=20000;const api=meetingService(memoryRooms(),()=>now);
@@ -38,8 +38,12 @@ test('full energy at night wakes into persisted daytime; early waking keeps its 
  assert.equal(createGame(serialize(g)).save.scene,'day');
 });
 
-test('the drink round expires at six seconds, including a re-selected recipe',()=>{
- const g=createGame();go(g,'ingredients');for(const i of [0,1,2]){g.cursor=i;input(g,'b');}
- assert.equal(g.remaining,SHAKE_SECONDS);tick(g,4);input(g,'c');input(g,'b');assert.equal(g.remaining,6);
- tick(g,5.75);assert.equal(g.mode,'shake');tick(g,.25);assert.equal(g.mode,'result');
+test('all three recipes need six presses and wait indefinitely after five',()=>{
+ for(const [order,items] of [[0,[0,1,2]],[1,[1,3,5]],[2,[1,4,5]]]){
+  const g=createGame();g.order=order;go(g,'ingredients');for(const i of items){g.cursor=i;input(g,'b');}
+  tick(g,60);assert.equal(g.shakes,0);input(g,'c');input(g,'b');
+  for(let i=0;i<MAKE_PRESSES-1;i++)input(g,'b');
+  tick(g,60);assert.equal(g.mode,'shake');input(g,'b');
+  assert.equal(g.mode,'result');assert.equal(g.stars,3);
+ }
 });

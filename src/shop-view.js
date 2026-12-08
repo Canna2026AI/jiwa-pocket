@@ -6,7 +6,7 @@ const ink='#31432f',muted='#58694c',line='#b2bc92',cream='#fffbed',mint='#e0e9c6
 const tiers=[null,{light:'#e6eed0',deep:'#5a7652'},{light:'#f5dcce',deep:'#976657'},{light:'#e7def0',deep:'#81688d'}];
 const shopTiles=[{x:20,y:70,w:440,h:236},{x:20,y:320,w:214,h:70},{x:246,y:320,w:214,h:70}];
 function garmentCells(items){
-  const w=78,gap=7,left=(480-(w+gap)*items.length+gap)/2;
+  const gap=6,w=Math.min(78,Math.floor((450+gap)/Math.max(1,items.length))-gap),left=(480-(w+gap)*items.length+gap)/2;
   return items.map((item,i)=>({item,i,x:left+i*(w+gap),y:273,w,h:75}));
 }
 function collectionCells(){
@@ -52,27 +52,11 @@ function icon(c,id,x,y,size,color=ink){
   };
   c.stroke(new Path2D(paths[id]));c.restore();
 }
-function drawPack(c,box,text,x,y,w,tilt=0){
-  c.save();c.translate(x,y);c.rotate(tilt);const f=w/140;c.scale(f,f);
-  box(-70,-86,140,172,15,'#385343',ink);
-  box(-64,-80,128,160,12,null,'#a8bd90');
-  c.save();c.beginPath();c.roundRect(-61,-77,122,154,9);c.clip();
-  for(let row=0;row<6;row++)for(let col=0;col<5;col++){
-    const px=col*31-62+(row%2)*15,py=row*31-77;
-    if((row+col)%2)ellipse(c,px,py,1.5,1.5,'#91a682');
-    else icon(c,'star',px-3,py-3,6,'#92aa84');
-  }
-  c.restore();
-  text('呱呱商店',0,-57,13,'#f3e6b5','center',650);
-  ellipse(c,0,0,45,42,'#c4ce97','#e4deb0',2);
-  ellipse(c,0,1,39,36,'#e7e8c8','#8c9e75',1);
-  // A woodcut-like frog seal repeats on every unopened packet.
-  const face=new Path2D('M-27 4Q-30 -3 -24 -10Q-23 -23 -13 -23Q-6 -22 -3 -17Q4 -19 10 -17Q17 -23 24 -16Q30 -12 27 -4Q33 14 19 18Q-1 25 -21 18Q-28 14 -27 4Z');
-  c.fillStyle='#91b478';c.strokeStyle=ink;c.lineWidth=2.8;c.lineJoin='round';c.fill(face);c.stroke(face);
-  ellipse(c,-14,-13,4.1,5.8,'#fffae4',ink);ellipse(c,17,-9,4.1,5.4,'#fffae4',ink);
-  ellipse(c,-12.6,-12.5,1.7,3,ink);ellipse(c,18,-8.5,1.7,3,ink);
-  c.strokeStyle=ink;c.lineWidth=2.2;c.lineCap='round';c.stroke(new Path2D('M-10 8Q1 14 12 6'));
-  text('✦   ✦   ✦',0,57,12,'#e2d392','center',550);c.restore();
+function drawPack(c,image,x,y,w,tilt=0){
+  c.save();c.translate(x,y);c.rotate(tilt);
+  const h=w*image.height/image.width;
+  c.shadowColor='#39472e42';c.shadowBlur=5;c.shadowOffsetY=3;
+  c.drawImage(image,-w/2,-h/2,w,h);c.restore();
 }
 
 export function createShopView({c,box,text,food,status,footer,environment,assets}){
@@ -103,7 +87,7 @@ export function createShopView({c,box,text,food,status,footer,environment,assets
     }
     ellipse(c,123,269,63,8,'#bfbf9d');
     const shift=Math.sin(g.clock*1.6)*2;
-    drawPack(c,box,text,112,185+shift,117,-.16);drawPack(c,box,text,138,180+shift,124,.10);
+    drawPack(c,assets.pack,112,185+shift,117,-.16);drawPack(c,assets.pack,138,180+shift,124,.10);
     c.restore();
     box(242,97,71,24,12,tiers[lvl].light);center('商店 Lv.'+lvl,277.5,110,13,tiers[lvl].deep,700);
     left('周末福袋',242,153,31,ink,750);
@@ -133,7 +117,7 @@ export function createShopView({c,box,text,food,status,footer,environment,assets
       }
     }
     c.save();c.translate(240,190+16*(1-t));c.rotate((1-t)*-.12);c.scale(sx,1);
-    if(t<.5)drawPack(c,box,text,0,0,167);
+    if(t<.5)drawPack(c,assets.pack,0,0,167);
     else{
       box(-102,-116,204,239,17,'#c8c7a9');
       box(-104,-120,208,239,17,cream,'#7a8969');
@@ -146,12 +130,13 @@ export function createShopView({c,box,text,food,status,footer,environment,assets
       center(item.kind==='food'?'已放入厨房食材架':'已收进吉蛙的衣柜',0,94,13,muted);
     }
     c.restore();
-    buttonLabel(item.kind==='food'?'去喂吉蛙':'去衣柜试穿',141,347,198,true);
-    center('收好，继续逛',240,409,14,muted);
-    footer(['收好',item.kind==='food'?'去喂食':'去试穿','回商店']);
+    buttonLabel('继续抽卡 · '+DRAW_COST+' 金币',141,347,198,true);
+    center(item.kind==='food'?'去喂吉蛙':'去衣柜试穿',240,409,15,muted);
+    footer([item.kind==='food'?'去喂食':'去试穿','继续抽卡','回商店']);
   }
   function wardrobe(g){
-    awning(g,'呱呱商店 · 衣柜');
+    awning(g,'吉蛙的衣柜');
+    const back=g.wardrobeFrom==='menu'?'回互动':'回商店';
     const items=wardrobeItems(g.save),selected=items[g.cursor]??items[0];
     const wearing=selected&&g.save.wardrobe[selected.slot]===selected.id;
     const preview=selected?{...g,save:{...g.save,wardrobe:{...g.save.wardrobe,[selected.slot]:selected.id}}}:g;
@@ -160,7 +145,7 @@ export function createShopView({c,box,text,food,status,footer,environment,assets
     drawCharacter(c,(x,y,w)=>food(10,x,y,w),preview,64,89,147,[32,63,121,49,16]);
     left(selected?'穿搭预览':'吉蛙的衣柜',238,110,23,ink,700);
     left(selected?selected.name:'衣架还空着',239,149,19,ink,650);
-    left(selected?(selected.slot==='head'?'头饰':'衣服')+' · '+(wearing?'正穿着':'试穿中'):'抽到装饰后就能换装。',239,181,14,muted);
+    left(selected?(selected.slot==='face'?'面饰':selected.slot==='head'?'头饰':'衣服')+' · '+(wearing?'正穿着':'试穿中'):'抽到装饰后就能换装。',239,181,14,muted);
     for(const cell of garmentCells(items)){
       const {item,x,y,w,h}=cell,sel=selected===item;
       box(x,y,w,h,11,sel?'#e2edc6':cream,sel?'#69884f':'#c7cba8');
@@ -170,8 +155,8 @@ export function createShopView({c,box,text,food,status,footer,environment,assets
       }
     }
     if(!items.length)center('周末福袋里藏着帽子、耳机和新衣服。',240,308,16,muted);
-    buttonLabel(selected?(wearing?'脱下这件':'穿上这件'):'回商店',149,369,182,true);
-    footer(['下一件',selected?(wearing?'脱下':'穿戴'):'回商店','回商店']);
+    buttonLabel(selected?(wearing?'脱下这件':'穿上这件'):back,149,369,182,true);
+    footer(['下一件',selected?(wearing?'脱下':'穿戴'):back,back]);
   }
   function collection(g){
     awning(g,'呱呱商店 · 奖池图鉴');
