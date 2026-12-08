@@ -54,3 +54,5 @@ body.screen-mode{overflow:hidden}.screen-mode .masthead{position:fixed;top:0;lef
 .guest-toy canvas{position:absolute;left:20%;top:23.8%;width:60%;height:48.2%;border-radius:4%;pointer-events:none}
 #companion span{font:500 11px var(--sans);color:#536446;background:#f4f3eedb;border-radius:10px;padding:2px 5px}
 @media(max-width:650px){#companion{left:6px;bottom:12%;gap:0}.guest-toy{width:49px}#companion span{font-size:9px}}
+
+#game.card-swipe{touch-action:pan-y}

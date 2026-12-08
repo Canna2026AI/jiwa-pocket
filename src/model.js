@@ -6,6 +6,7 @@ export {beginFeeding};
 import {CATALOG, DRAW_COST, MEALS, PRODUCTS, drawPool, getFeedMenu, itemById, shopLevel, wardrobeItems} from './shop-catalog.js';
 export {MEALS, CATALOG as GOODS} from './shop-catalog.js';
 export const MAKE_PRESSES=6;
+export const DAWN_SECONDS=2.6;
 export const RECIPES=[{name:'招牌珍珠奶茶',action:'摇匀',items:[0,1,2],reward:36},{name:'草莓小蛋糕',action:'打发',items:[1,3,5],reward:48},{name:'蜂蜜饼干',action:'揉面',items:[1,4,5],reward:60}];
 export const INGREDIENTS=['茶叶','牛奶','珍珠','草莓','蜂蜜','面粉'];
 export const MENU=['出门逛逛','喂点好吃的','睡个好觉','呱呱商店','周末相册','蛙蛙档案','跳一跳','衣柜','成品仓库'];
@@ -49,6 +50,7 @@ export function createGame(raw, options={}) {
  const completed=count(v.completed);
  const save={
   appetite:appetiteDay(v.appetite,now,options.random),lastFedAt:num(v.lastFedAt,0,0,now),
+  restPhase:['sleep','waking'].includes(v.restPhase)?v.restPhase:null,
   pendingDish:Number.isInteger(v.pendingDish)&&PRODUCTS[v.pendingDish]?v.pendingDish:null,adopted:v.adopted===true, poisoned:v.poisoned===true, coins:count(v.coins,80), energy:num(v.energy,78,0,100),
   hunger:num(v.hunger,72,0,100), happy:num(v.happy,86,0,100), unlocked:num(v.unlocked,1,1,3)|0,
   meetings:Object.fromEntries(Object.entries(v.meetings??{}).filter(([id,time])=>/^[a-f0-9-]{36}$/.test(id)&&Number.isFinite(time)&&time>now-3*86400000)),
@@ -59,7 +61,7 @@ export function createGame(raw, options={}) {
  };
  const aged=decayAppetite(save,now);
  const reminder=checkAppetite(save,now),pending=save.pendingDish!==null;
- return {save,shopReceipt:null,feedItemId:null,wardrobeFrom:'shop',mode:save.poisoned?'poisoned':pending?'result':'home',antidotePhase:'waiting',cursor:1,homeCursor:1,order:save.pendingDish??0,selected:[],shakes:0,stars:pending?3:0,reward:pending?RECIPES[save.pendingDish].reward:0,clock:0,modeTime:0,toast:'',toastTime:0,powered:true,paused:false,album:[],feedTime:0,feedPhase:'idle',feedFood:0,feedRewarded:false,townNode:'square',travelTo:'',travelPath:[],travelDuration:1,feedFrom:[66,294],pond:null,jumps:0,petTime:0,dirty:aged||reminder||v.appetite?.day!==save.appetite.day||v.lastHungerAt!==save.lastHungerAt};
+ return {save,shopReceipt:null,feedItemId:null,wardrobeFrom:'shop',menuAt:0,menuTarget:0,menuDragging:false,mode:save.poisoned?'poisoned':save.restPhase??(pending?'result':'home'),antidotePhase:'waiting',cursor:1,homeCursor:1,order:save.pendingDish??0,selected:[],shakes:0,stars:pending?3:0,reward:pending?RECIPES[save.pendingDish].reward:0,clock:0,modeTime:0,toast:'',toastTime:0,powered:true,paused:false,album:[],feedTime:0,feedPhase:'idle',feedFood:0,feedRewarded:false,townNode:'square',travelTo:'',travelPath:[],travelDuration:1,feedFrom:[66,294],pond:null,jumps:0,petTime:0,dirty:aged||reminder||v.appetite?.day!==save.appetite.day||v.lastHungerAt!==save.lastHungerAt};
 }
 export function serialize(g){return JSON.stringify(g.save);}
 export function go(g,mode,cursor=0){
@@ -69,21 +71,26 @@ export function go(g,mode,cursor=0){
  if(g.mode==='shop')g.shopReceipt=null;
  if(mode==='park')g.pond=newPond();else if(g.mode==='park')g.pond=null;
  if(mode==='sleep'&&isHungry(g.save))mode='feed';
+ const restPhase=mode==='sleep'||mode==='waking'?mode:null;
+ if(restPhase!==g.save.restPhase){g.save.restPhase=restPhase;g.dirty=true;}
+ if(restPhase)g.save.scene='night';
+ g.menuDragging=false;
+ if(mode==='menu'){g.menuAt=cursor;g.menuTarget=cursor;}
  g.mode=mode;g.cursor=cursor;g.modeTime=0;g.petTime=0;g.toastTime=0;
 }
 export function say(g,msg){g.toast=msg;g.toastTime=2.8;}
 export function setScene(g,scene){
- if(!g.powered||g.paused||!['day','night'].includes(scene))return;
+ if(!g.powered||g.paused||g.save.restPhase||g.meet||!['day','night'].includes(scene))return;
  g.save.scene=scene;g.dirty=true;
- if(g.mode!=='poisoned'&&g.mode!=='sleep'){go(g,'home',1);g.toastTime=0;}
+ if(g.mode!=='poisoned'){go(g,'home',1);g.toastTime=0;}
 }
 export function requestSleep(g){
- if(!g.powered||g.paused||g.mode==='poisoned'||g.mode==='sleep')return;
+ if(!g.powered||g.paused||g.mode==='poisoned'||g.save.restPhase)return;
  go(g,'sleep');g.toastTime=0;
 }
 export function roomPose(g){
  if(g.mode==='poisoned')return 'door';
- if(g.mode==='sleep')return 'sleep';
+ if(g.mode==='sleep'||g.mode==='waking')return g.mode;
  if(g.mode==='home')return isHungry(g.save)?'hungry':g.save.scene==='night'?'drowsy':'book';
  return null;
 }
@@ -156,6 +163,8 @@ export function input(g,key){
   else if(g.antidotePhase==='waiting')say(g,'先点一下趴在门上的吉蛙。');
   return;
  }
+ if(g.mode==='waking')return;
+ if(g.mode==='sleep'){if(key==='b')wakeUp(g);return;}
  if(g.mode==='shop'&&g.shopReceipt){
   if(key==='b')drawCard(g);
   else if(key==='a')openReward(g);
@@ -172,7 +181,6 @@ export function input(g,key){
   if(g.mode==='shake'){const last=g.selected.pop();go(g,'ingredients',last??0);g.shakes=0;return;}
   if(g.mode==='recipeFailed'){go(g,'orders',g.order);return;}
   if(g.mode==='result'){say(g,'按粉键卖出，或按黄键保留。');return;}
-  if(g.mode==='sleep'){wakeUp(g);return;}
   go(g,'home',1);return;
  }
  if(g.mode==='home'){
@@ -180,7 +188,9 @@ export function input(g,key){
   if(key==='b'){if(g.cursor===0)go(g,'feed');else if(g.cursor===2)requestSleep(g);else go(g,'menu');}return;
  }
  if(g.mode==='menu'){
-  if(key==='a')g.cursor=(g.cursor+1)%MENU.length;
+  if(key==='a'||key==='previous'){
+   g.menuTarget+=key==='a'?1:-1;g.cursor=(g.menuTarget%MENU.length+MENU.length)%MENU.length;
+  }
   if(key==='b')go(g,MENU_MODES[g.cursor]);return;
  }
  if(g.mode==='map'){
@@ -251,7 +261,6 @@ export function input(g,key){
   if(key==='b')beginFeeding(g);
   return;
  }
- if(g.mode==='sleep'&&key==='b'){wakeUp(g);return;}
  if(g.mode==='stats'&&key==='b'){go(g,'home',1);return;}
  if(g.mode==='album'){if(key==='a')g.cursor=(g.cursor+1)%Math.max(1,g.album.length);return;}
 }
@@ -261,15 +270,18 @@ export function rewardMeeting(g,id,now=Date.now()){
 }
 export function wakeUp(g){
  if(!g.powered||g.paused||g.mode!=='sleep')return;
- go(g,'home',1);g.toastTime=0;
+ go(g,'waking');
 }
 export function tick(g,dt,now=Date.now()){
  const decayed=decayAppetite(g.save,now);
  if(checkAppetite(g.save,now)||decayed){
   g.dirty=true;
-  if(g.mode==='sleep'&&isHungry(g.save))go(g,'home',1);
  }
  if(!g.powered||g.paused)return;dt=Math.max(0,Math.min(dt,60));g.clock+=dt;g.modeTime+=dt;g.toastTime=Math.max(0,g.toastTime-dt);g.petTime=Math.max(0,g.petTime-dt);
+ if(g.mode==='menu'&&!g.menuDragging){
+  g.menuAt+=(g.menuTarget-g.menuAt)*(1-Math.exp(-14*dt));
+  if(Math.abs(g.menuTarget-g.menuAt)<.0007)g.menuAt=g.menuTarget;
+ }
  if(g.mode==='travel'&&g.modeTime>=g.travelDuration){g.townNode=g.travelTo;go(g,g.travelTo,g.travelTo==='home'?1:0);}
  if(g.mode==='park'&&stepPond(g.pond,dt)){
   g.jumps++;g.save.pondProgress=(g.save.pondProgress+1)%4;
@@ -308,9 +320,11 @@ export function tick(g,dt,now=Date.now()){
   }
   if(g.feedTime>=4.6)g.feedPhase='idle';
  }
- if(g.mode==='sleep'){
+ if(g.mode==='sleep'&&g.save.energy<100){
   g.save.energy=clamp(g.save.energy+dt*4,0,100);g.dirty=true;
-  if(g.save.energy===100){g.save.scene='day';wakeUp(g);say(g,'睡饱啦！天亮了，呱。');}
+ }
+ if(g.mode==='waking'&&g.modeTime>=DAWN_SECONDS){
+  g.save.scene='day';go(g,'home',1);g.dirty=true;
  }
  g.save.day=Math.max(1,Math.floor((now-g.save.created)/86400000)+1);
 }

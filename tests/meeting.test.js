@@ -31,11 +31,15 @@ test('simultaneous strikes resolve to one shared pair and refuse manual invitati
  await assert.rejects(api({...requests[0],action:'join'},'network'),e=>e.status===400);
 });
 
-test('full energy at night wakes into persisted daytime; early waking keeps its hour',()=>{
- const g=createGame(JSON.stringify({scene:'night',energy:96}));go(g,'sleep');tick(g,.7);
- assert.equal(g.mode,'sleep');input(g,'c');assert.equal(g.save.scene,'night');
- go(g,'sleep');tick(g,.4);assert.equal(g.mode,'home');assert.equal(g.save.energy,100);
- assert.equal(createGame(serialize(g)).save.scene,'day');
+test('a full recharge waits through a reload for confirmation before fading into daylight',()=>{
+ const game=createGame(JSON.stringify({scene:'night',energy:96}));go(game,'sleep');tick(game,60);
+ assert.equal(game.mode,'sleep');assert.equal(game.save.scene,'night');assert.equal(game.save.energy,100);
+ const g=createGame(serialize(game));tick(g,50);input(g,'a');input(g,'c');
+ assert.equal(g.mode,'sleep');assert.equal(g.save.scene,'night');
+ input(g,'b');tick(g,1);assert.equal(g.mode,'waking');assert.equal(g.save.scene,'night');
+ input(g,'power');tick(g,50);assert.equal(g.modeTime,1);input(g,'power');
+ const resumed=createGame(serialize(g));assert.equal(resumed.mode,'waking');tick(resumed,3);
+ assert.equal(resumed.mode,'home');assert.equal(resumed.save.scene,'day');assert.equal(resumed.save.restPhase,null);
 });
 
 test('all three recipes need six presses and wait indefinitely after five',()=>{

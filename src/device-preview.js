@@ -11,7 +11,7 @@ function label(text,w,h,color='#304719',size=48){
  const c=document.createElement('canvas');c.width=1024;c.height=256;const x=c.getContext('2d');x.fillStyle=color;x.font=`600 ${size}px "PingFang SC",sans-serif`;x.textAlign='center';x.textBaseline='middle';x.fillText(text,512,128);
  const t=new THREE.CanvasTexture(c);t.colorSpace=THREE.SRGBColorSpace;const m=new THREE.Mesh(new THREE.PlaneGeometry(w,h),new THREE.MeshBasicMaterial({map:t,transparent:true,depthWrite:false}));return m;
 }
-export function createDevicePreview({container,gameCanvas,artwork,onKey,onHold,onRelease,onScreen,onPhoto,powered,paused}){
+export function createDevicePreview({container,gameCanvas,artwork,onKey,onHold,onRelease,onScreen,onPhoto,powered,paused,bindScreen}){
  const scene=new THREE.Scene();scene.background=new THREE.Color('#f4f3ee');
  const renderer=new THREE.WebGLRenderer({antialias:true,alpha:false});renderer.setPixelRatio(Math.min(devicePixelRatio,2));renderer.outputColorSpace=THREE.SRGBColorSpace;renderer.toneMapping=THREE.ACESFilmicToneMapping;renderer.toneMappingExposure=.95;renderer.shadowMap.enabled=true;renderer.shadowMap.type=THREE.PCFSoftShadowMap;renderer.shadowMap.autoUpdate=false;renderer.shadowMap.needsUpdate=true;
  renderer.domElement.setAttribute('aria-label','可旋转的吉蛙三维模型，拖动旋转，滚轮或双指缩放');renderer.domElement.setAttribute('role','img');container.append(renderer.domElement);
@@ -52,7 +52,18 @@ export function createDevicePreview({container,gameCanvas,artwork,onKey,onHold,o
  controls.addEventListener('change',()=>{dirty=true;});
  const observer=new ResizeObserver(()=>{resize();dirty=true;});observer.observe(container);
  const raycaster=new THREE.Raycaster(),pointer=new THREE.Vector2(),starts=new Map();let multi=false;
- function hitAt(x,y){const r=renderer.domElement.getBoundingClientRect();pointer.set((x-r.left)/r.width*2-1,-(y-r.top)/r.height*2+1);camera.updateMatrixWorld();raycaster.setFromCamera(pointer,camera);const hit=raycaster.intersectObject(toy,true)[0];if(!hit)return null;let object=hit.object;while(object&&!object.userData.action)object=object.parent;const action=object?.userData.action;return {action:action==='face'?faceAction(hit.uv):action,uv:hit.uv};}
+ function setRay(x,y){const r=renderer.domElement.getBoundingClientRect();pointer.set((x-r.left)/r.width*2-1,-(y-r.top)/r.height*2+1);camera.updateMatrixWorld();raycaster.setFromCamera(pointer,camera);}
+ function hitAt(x,y){setRay(x,y);const hit=raycaster.intersectObject(toy,true)[0];if(!hit)return null;let object=hit.object;while(object&&!object.userData.action)object=object.parent;const action=object?.userData.action;return {action:action==='face'?faceAction(hit.uv):action,uv:hit.uv};}
+ const screenPlane=new THREE.Plane(),normal=new THREE.Vector3(),origin=new THREE.Vector3(),intersection=new THREE.Vector3();
+ bindScreen(renderer.domElement,(e,strict)=>{
+  if(strict){const hit=hitAt(e.clientX,e.clientY);
+   return hit?.action==='screen'?[hit.uv.x*480,(1-hit.uv.y)*480]:null;}
+  setRay(e.clientX,e.clientY);
+  screenPlane.setFromNormalAndCoplanarPoint(screen.getWorldDirection(normal),screen.getWorldPosition(origin));
+  if(!raycaster.ray.intersectPlane(screenPlane,intersection))return null;
+  screen.worldToLocal(intersection);
+  return [(intersection.x/glassWidth+.5)*480,(.5-intersection.y/glassWidth)*480];
+ });
  renderer.domElement.addEventListener('pointerdown',e=>{
   const hit=hitAt(e.clientX,e.clientY);
   const start={x:e.clientX,y:e.clientY,dragged:false,held:false,timer:null,action:hit?.action,jump:false};starts.set(e.pointerId,start);

@@ -95,9 +95,9 @@ test('only an explicit sleep action puts the frog to bed and waking returns it t
  const {roomPose,wakeUp,requestSleep}=await import('../src/model.js');
  const g=createGame();wakeUp(g);assert.equal(roomPose(g),'book');
  press(g,'a','b');assert.equal(roomPose(g),'sleep');tick(g,1);assert.equal(roomPose(g),'sleep');
- wakeUp(g);assert.equal(roomPose(g),'book');
- requestSleep(g);input(g,'c');assert.equal(roomPose(g),'book');
- press(g,'b','a','a','b');assert.equal(roomPose(g),'sleep');input(g,'b');assert.equal(roomPose(g),'book');
+ wakeUp(g);assert.equal(roomPose(g),'waking');tick(g,3);assert.equal(roomPose(g),'book');
+ requestSleep(g);input(g,'c');assert.equal(roomPose(g),'sleep');input(g,'b');tick(g,3);assert.equal(roomPose(g),'book');
+ press(g,'b','a','a','b');assert.equal(roomPose(g),'sleep');input(g,'b');tick(g,3);assert.equal(roomPose(g),'book');
 });
 test('only a completed mushroom meal triggers the reaction at the door',async()=>{
  const {roomPose,setScene,requestSleep,MEALS}=await import('../src/model.js');
@@ -132,4 +132,12 @@ test('the frog stays ill until touched and given an antidote, including across r
  assert.equal(createGame(serialize(restored)).save.poisoned,true);
  input(restored,'power');tick(restored,.9);assert.equal(roomPose(restored),'book');
  assert.equal(createGame(serialize(restored)).save.poisoned,false);
+});
+
+test('the interaction deck wraps smoothly, accepts quick presses and opens the selected card',async()=>{
+ const {MENU}=await import('../src/model.js');
+ const g=createGame();input(g,'b');input(g,'previous');
+ assert.equal(g.cursor,MENU.length-1);tick(g,.03);assert.ok(g.menuAt<0&&g.menuAt>-1);
+ input(g,'a');input(g,'a');assert.equal(g.cursor,1);
+ tick(g,1);assert.equal(g.menuAt,1);input(g,'b');assert.equal(g.mode,'feed');
 });

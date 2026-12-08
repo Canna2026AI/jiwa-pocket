@@ -8,7 +8,7 @@ function uuid(){
 }
 function read(key){try{return JSON.parse(localStorage.getItem(key));}catch{return null;}}
 function write(key,value){try{if(value)localStorage.setItem(key,JSON.stringify(value));else localStorage.removeItem(key);}catch{}}
-export function createMeeting(g,{storageKey,persist,render,onPoster,onSound}){
+export function createMeeting(g,{storageKey,persist,render,onSound}){
  const deviceKey='jiwa-impact-device',device=read(deviceKey)||uuid();
  write(deviceKey,device);
  const pendingKey=storageKey+'-impact';
@@ -24,9 +24,7 @@ export function createMeeting(g,{storageKey,persist,render,onPoster,onSound}){
   if(g.meet||!eligible())return;
   priorMode=g.mode;g.mode='meeting';
   g.meet={id:m.id,side:m.side,stamp:m.start,time:0,phase:'solo',image:null};
-  if(pending?.poster){
-   g.meet.phase='poster';g.meet.time=6.1;g.meet.image=onPoster(g.meet);
-  }else onSound('connect');
+  onSound('connect');
   render();
  }
  async function check(){
@@ -69,11 +67,14 @@ export function createMeeting(g,{storageKey,persist,render,onPoster,onSound}){
    return;
   }
   if(!g.powered||g.paused||document.hidden)return;
-  const m=g.meet;if(m.phase==='poster')return;
+  const m=g.meet;
   m.time+=dt;
   if(m.phase==='solo'&&m.time>=1.05){m.phase='heart';onSound('join');}
   if(m.phase==='heart'&&m.time>=4.25){m.phase='coins';award(m);onSound('coins');}
-  if(m.phase==='coins'&&m.time>=6.1){m.phase='poster';m.image=onPoster(m);if(pending){pending.poster=true;write(pendingKey,pending);}render();}
+  if(m.phase==='coins'&&m.time>=6.1){
+   m.phase='poster';pending=null;write(pendingKey,null);render();
+  }
+  if(m.phase==='poster'&&m.time>=10.1)leave();
  }
  const motion=window.DeviceMotionEvent;
  const permission=document.querySelector('#enable-motion');
@@ -97,8 +98,8 @@ export function createMeeting(g,{storageKey,persist,render,onPoster,onSound}){
  });
  function key(k){
   if(g.meet?.phase!=='poster')return;
-  if(k==='a')onPoster(g.meet,true);else leave();
+  if(k==='b'||k==='c')leave();
  }
- return {step,previewContact,key,tap(x,y){if(y>=420&&x<180)key('a');else key('b');},
-  resume(){pending=read(pendingKey);if(pending&&Date.now()-pending.at>86400000){pending=null;write(pendingKey,null);}}};
+ return {step,previewContact,key,tap(){key('b');},
+  resume(){pending=read(pendingKey);if(pending&&(pending.poster||g.save.meetings[pending.match?.id]||Date.now()-pending.at>86400000)){pending=null;write(pendingKey,null);}}};
 }

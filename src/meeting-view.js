@@ -51,7 +51,7 @@ function paintPair(c,t,side){
  };
  pose(sign,false);pose(-sign,true);
 }
-export function posterCanvas(stamp){
+function posterCanvas(stamp){
  const sheet=document.createElement('canvas');sheet.width=sheet.height=960;
  const c=sheet.getContext('2d');c.scale(2,2);meadow(c);
  c.strokeStyle='#617e56';c.lineWidth=1.4;c.strokeRect(14,14,452,452);
@@ -71,9 +71,10 @@ export function drawGuest(canvas,t){
 }
 export function drawMeeting(g,{c,box,text,status,footer}){
  const m=g.meet,t=m.time;
- if(m.phase==='poster'&&m.image){
-  c.fillStyle='#f1f0da';c.fillRect(0,0,480,480);status(g,'周末相册');
-  c.drawImage(m.image,40,38,400,400);footer(['保存海报','收好','返回']);return;
+ if(m.phase==='poster'){
+  m.image??=posterCanvas(m.stamp);
+  c.fillStyle='#f1f0da';c.fillRect(0,0,480,480);status(g,'碰一碰 · 合照');
+  c.drawImage(m.image,40,38,400,400);footer(['','完成','返回']);return;
  }
  meadow(c);status(g,'碰一碰');
  text(t<1.05?'咦，碰到谁了？':t<2.45?'朋友来啦':t<4.25?'一起比个心':'比心成功',240,96,29,'#344d32','center',700);

@@ -1,4 +1,4 @@
-import {drawInteractionList} from './interaction-list.js';
+import {drawInteractionCarousel} from './interaction-carousel.js';
 import {drawDrowsy} from './drowsy.js';
 import {drawAdoption} from './adoption.js';
 import {drawMeeting} from './meeting-view.js';
@@ -8,7 +8,7 @@ import {shopLevel,CATALOG,PRODUCTS} from './shop-catalog.js';
 import {drawCharacter,referencePose} from './character.js';
 import {walkPosition} from './movement.js';
 import {drawFeeding} from './feeding-view.js';
-import {MAKE_PRESSES,RECIPES,INGREDIENTS,MEALS,roomPose,ANTIDOTE_SECONDS} from './model.js';
+import {MAKE_PRESSES,RECIPES,INGREDIENTS,MEALS,roomPose,DAWN_SECONDS,ANTIDOTE_SECONDS} from './model.js';
 export const W=480,H=480;
 const C={ink:'#172218',muted:'#7b8a67',pale:'#eef3dc',green:'#d7eaa5',lime:'#a8d650',pink:'#f1a8bb',white:'#fbfcf4',line:'#b9caa0'};
 export const doorFrog={x:382,y:235,size:96};
@@ -100,7 +100,7 @@ export function createRenderer(canvas,assets){
  if(g.mode==='home'){
   room(g);status(g,scenes[g.save.scene]);text(`第 ${String(g.save.day).padStart(2,'0')} 天`,238,18,15,C.ink,'center');footer(['喂食','互动',roomPose(g)==='hungry'?'找吃的':'睡觉'],g.cursor);
  }else if(g.mode==='menu'){
-  drawInteractionList(g,{box,text,status,footer});
+  drawInteractionCarousel(g,{c,box,text,status,footer});
  }else if(g.mode==='meeting'){
   drawMeeting(g,{c,box,text,status,footer});
  }else if(['map','travel','park'].includes(g.mode)){
@@ -147,7 +147,29 @@ export function createRenderer(canvas,assets){
  }else if(g.mode==='feed'){
   drawFeeding(g,{c,assets,box,text,food,pose,environment,status,footer});
  }else if(g.mode==='sleep'){
-  room(g);status(g,'休息中 · 世界调成静音');box(90,343,300,66,14,'#f5f7e9ee');text(`精力 ${Math.round(g.save.energy)} / 100`,240,363,18,C.ink,'center');bar(113,386,254,g.save.energy);footer(['','睡饱起床','回家']);
+  const full=g.save.energy===100;
+  room(g);status(g,full?'睡饱啦':'休息中');
+  box(94,340,292,78,18,'#f7f8e9f5','#a7bd8a');
+  text(full?'睡饱啦，确认起床？':'精力 '+Math.floor(g.save.energy)+' / 100',240,361,19,C.ink,'center',650);
+  if(full)text('按黄键起床',240,394,17,'#617448','center',600);
+  else bar(119,389,242,g.save.energy);
+  footer(['','确认起床','']);
+ }else if(g.mode==='waking'){
+  const t=Math.min(1,g.modeTime/DAWN_SECONDS);
+  const smooth=v=>{const s=Math.max(0,Math.min(1,v));return s*s*(3-2*s);};
+  const day=smooth((t-.06)/.88),rise=smooth((t-.16)/.29);
+  environment(assets.rooms,1);
+  c.save();c.globalAlpha=day;environment(assets.rooms,0);c.restore();
+  const glow=c.createRadialGradient(374,213,0,374,213,95+day*360);
+  glow.addColorStop(0,'#fff6b3');glow.addColorStop(.38,'#ffeaa785');glow.addColorStop(1,'#ffe8a100');
+  c.save();c.globalAlpha=.37*Math.sin(Math.PI*t);c.fillStyle=glow;c.fillRect(0,34,480,404);c.restore();
+  if(rise<1){
+   c.save();c.globalAlpha=1-rise;referencePose(c,assets.motion,g,0,200,175,120);c.restore();
+  }
+  const hop=smooth((t-.48)/.48);
+  if(rise>0){c.save();c.globalAlpha=rise;
+   walkingFrog(g,256-136*hop,273+106*hop-69*Math.sin(Math.PI*hop),91+14*hop,-1,hop>0&&hop<1);c.restore();}
+  status(g,'清晨');footer(['','起床中…','']);
  }else if(g.mode==='poisoned'){
   room(g);status(g,'毒蘑菇 · 吉蛙中毒了');
   if(g.antidotePhase==='waiting'){

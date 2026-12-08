@@ -8,7 +8,7 @@ test('absence and time at home use the same hunger clock; old saves retain their
  const now=new Date(2026,11,8,6).getTime(),g=createGame(JSON.stringify({scene:'monday',coins:125,hunger:6}),{now});
  assert.equal(g.save.scene,'day');setScene(g,'monday');assert.equal(g.save.scene,'day');
  assert.equal(g.save.hunger,6);assert.equal(g.save.coins,125);
- requestSleep(g);tick(g,.1,now+HUNGER_INTERVAL*3+42);
+ tick(g,.1,now+HUNGER_INTERVAL*3+42);
  assert.equal(roomPose(g),'hungry');assert.equal(g.save.hunger,0);
  const restored=createGame(serialize(g),{now:now+HUNGER_INTERVAL*4+1});
  assert.equal(restored.save.hunger,0);assert.equal(roomPose(restored),'hungry');
