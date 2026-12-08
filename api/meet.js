@@ -21,7 +21,7 @@ export default async function handler(req,res){
  res.setHeader('Cache-Control','private, no-store');
  if(req.method!=='POST')return res.status(405).json({error:'请从游戏内进入'});
  if(!req.headers['content-type']?.startsWith('application/json'))return res.status(415).json({error:'请求格式无效'});
- try{return res.status(200).json(await handle(req.body));}
+ try{return res.status(200).json(await handle(req.body,String(req.headers['x-vercel-forwarded-for']||req.headers['x-real-ip']||req.socket.remoteAddress||'').split(',')[0].trim()));}
  catch(e){
   if(!(e instanceof MeetingError))console.error('Meeting storage error',e.name);
   return res.status(e.status??503).json({error:e instanceof MeetingError?e.message:'联机暂时未连上，请重试'});

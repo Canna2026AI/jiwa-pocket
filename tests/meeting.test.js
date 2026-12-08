@@ -4,30 +4,31 @@ import {randomUUID} from 'node:crypto';
 import {meetingService,memoryRooms} from '../server/meetings.js';
 import {createGame,go,input,tick,rewardMeeting,serialize,SHAKE_SECONDS} from '../src/model.js';
 
-test('two different devices join; one bump starts both sides exactly once',async()=>{
+test('only distinct devices with recent impacts on the same network pair; retries reuse the reward',async()=>{
  let now=20000;const api=meetingService(memoryRooms(),()=>now);
- const a=randomUUID(),b=randomUUID(),third=randomUUID();
- const room=await api({action:'create',device:a});
- const send=(action,device)=>api({action,code:room.code,device});
- assert.equal(room.side,0);assert.equal((await send('join',a)).paired,false);
- await assert.rejects(send('bump',a),e=>e.status===409);
- assert.equal((await send('join',b)).side,1);await assert.rejects(send('join',third));
- const [first,second]=await Promise.all([send('bump',a),send('bump',b)]);
- assert.equal(first.start,now+1500);assert.equal(first.start,second.start);now+=6000;
- assert.equal((await send('poll',b)).start,first.start);
- const game=createGame();assert.equal(rewardMeeting(game,room.id),true);
- const restored=createGame(serialize(game));assert.equal(rewardMeeting(restored,room.id),false);
- assert.equal(restored.save.coins,130);assert.equal(restored.save.taskPoints,0);
+ const a=randomUUID(),b=randomUUID(),strikeA=randomUUID(),strikeB=randomUUID();
+ const send=(action,device,strike,network='demo')=>api({action,device,strike},network);
+ assert.equal((await send('impact',a,strikeA)).waiting,true);
+ assert.equal((await send('impact',a,randomUUID())).id,undefined);
+ assert.equal((await send('impact',randomUUID(),randomUUID(),'other network')).id,undefined);
+ const pair=await send('impact',b,strikeB);assert.ok(pair.id);
+ assert.equal((await send('status',a,strikeA)).id,pair.id);
+ assert.equal((await send('impact',b,strikeB)).id,pair.id);
+ assert.equal((await send('status',b,randomUUID())).id,undefined);
+ const game=createGame();assert.equal(rewardMeeting(game,pair.id),true);
+ const restored=createGame(serialize(game));assert.equal(rewardMeeting(restored,pair.id),false);
+ assert.equal(restored.save.coins,130);
+ now+=9000;await send('impact',a,randomUUID());now+=4000;
+ assert.equal((await send('impact',b,randomUUID())).id,undefined);
 });
 
-test('withdrawn or expired invitations cannot start, competing guests cannot take the same seat',async()=>{
- let now=1000;const api=meetingService(memoryRooms(),()=>now),a=randomUUID();
- const room=await api({action:'create',device:a});
- const joined=await Promise.allSettled([randomUUID(),randomUUID()].map(device=>api({action:'join',device,code:room.code})));
- assert.equal(joined.filter(r=>r.status==='fulfilled').length,1);
- await api({action:'leave',device:a,code:room.code});await assert.rejects(api({action:'bump',device:a,code:room.code}));
- const next=await api({action:'create',device:a});now+=600001;
- await assert.rejects(api({action:'join',device:randomUUID(),code:next.code}),e=>e.status===410);
+test('simultaneous strikes resolve to one shared pair and refuse manual invitations',async()=>{
+ const api=meetingService(memoryRooms()),requests=[0,1].map(()=>({action:'impact',device:randomUUID(),strike:randomUUID()}));
+ await Promise.all(requests.map(r=>api(r,'network')));
+ const results=await Promise.all(requests.map(r=>api({...r,action:'status'},'network')));
+ assert.ok(results[0].id);assert.equal(results[0].id,results[1].id);
+ assert.notEqual(results[0].side,results[1].side);
+ await assert.rejects(api({...requests[0],action:'join'},'network'),e=>e.status===400);
 });
 
 test('full energy at night wakes into persisted daytime; early waking keeps its hour',()=>{

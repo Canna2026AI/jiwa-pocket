@@ -29,42 +29,68 @@ function frog(c,x,y,direction,stretch,clock){
  }
  c.restore();
 }
+function caption(c,label,x,y,size,color,weight=600){
+ c.font=weight+' '+size+'px "PingFang SC","Microsoft YaHei",sans-serif';
+ c.textAlign='center';c.textBaseline='middle';c.fillStyle=color;c.fillText(label,x,y);
+}
+function meadow(c){
+ const sky=c.createLinearGradient(0,0,0,480);sky.addColorStop(0,'#fff6e4');sky.addColorStop(1,'#efedcb');
+ c.fillStyle=sky;c.fillRect(0,0,480,480);
+ c.fillStyle='#d9e4b6';c.beginPath();c.ellipse(240,468,390,142,0,0,Math.PI*2);c.fill();
+ for(let i=0;i<32;i++){const x=(i*83)%480,y=345+(i*31)%134;c.fillStyle=i%3?'#b5c992':'#fff4cd';c.fillRect(x,y,6,2);}
+}
+function paintPair(c,t,side){
+ const entry=smooth((t-1.05)/1.24),tongue=smooth((t-2.45)/.85),sign=side===1?1:-1;
+ const pose=(s,other)=>{
+  if(other&&entry===0)return;
+  const x=other?240+s*(355-253*entry):240+s*102*entry;
+  const y=247-(other?Math.sin(entry*Math.PI)*35:Math.abs(Math.sin(t*5))*(1-entry)*21);
+  c.fillStyle='#82986648';c.beginPath();c.ellipse(x,311,45,8,0,0,Math.PI*2);c.fill();
+  frog(c,x,y,-s,tongue,t+(other?.5:0));
+  if(tongue>.5)heart(c,x,y-82+2*Math.sin(t*3),18*tongue,'#ec7593');
+ };
+ pose(sign,false);pose(-sign,true);
+}
+export function posterCanvas(stamp){
+ const sheet=document.createElement('canvas');sheet.width=sheet.height=960;
+ const c=sheet.getContext('2d');c.scale(2,2);meadow(c);
+ c.strokeStyle='#617e56';c.lineWidth=1.4;c.strokeRect(14,14,452,452);
+ c.setLineDash([2,5]);c.strokeRect(20,20,440,440);c.setLineDash([]);
+ caption(c,'吉 蛙 口 袋   /   碰 面 纪 念',240,59,14,'#537355');
+ caption(c,'今天，碰到你了',240,107,34,'#2f4433',750);
+ paintPair(c,3.7,0);
+ const d=new Date(stamp);
+ const date=new Intl.DateTimeFormat('zh-CN',{timeZone:'Asia/Taipei',year:'numeric',month:'2-digit',day:'2-digit'}).format(d);
+ c.fillStyle='#fff9e8';c.beginPath();c.roundRect(140,371,200,44,22);c.fill();
+ caption(c,date,240,393,18,'#4c6446',650);
+ return sheet;
+}
+export function drawGuest(canvas,t){
+ const c=canvas.getContext('2d');c.setTransform(canvas.width/480,0,0,canvas.height/480,0,0);
+ meadow(c);c.save();c.translate(240,240);c.scale(2,2);frog(c,0,-Math.abs(Math.sin(t*3))*12,1,0,t);c.restore();
+}
 export function drawMeeting(g,{c,box,text,status,footer}){
- const m=g.meet;const t=m.time,anim=['animation','done'].includes(m.phase),guest=m.side===1;
- const sky=c.createLinearGradient(0,34,0,438);sky.addColorStop(0,'#fff5e3');sky.addColorStop(1,'#f4edcf');c.fillStyle=sky;c.fillRect(0,34,480,404);
- c.fillStyle='#d9e4b6';c.beginPath();c.ellipse(240,410,340,116,0,0,Math.PI*2);c.fill();
- for(let i=0;i<16;i++){const x=(71*i+13)%480,y=312+(i*13)%69;c.fillStyle=i%3?'#b7c994':'#fff5ce';c.fillRect(x,y,5,2);}
- status(g,'碰一碰');
- const title=m.phase==='done'?'比心成功！':anim?'和你碰个面':m.phase==='paired'?'朋友来啦':m.phase==='waiting'?'等另一只吉蛙':'找朋友碰一碰';
- text(title,240,75,29,'#344d32','center',700);
- const sub=m.phase==='done'?(m.demo?'动画预览':'双方各获 50 金币'):anim?'':m.phase==='paired'?'轻碰两台设备，或点屏幕「碰一下」':m.phase==='waiting'?'让朋友在另一台设备输入碰面码':'创建碰面码，或加入朋友的游戏机';
- if(sub)text(sub,240,110,16,'#677455','center');
- const entry=anim?smooth((t-.85)/1.05):0,tongue=anim?smooth((t-2.2)/.82):0;
- const solo=guest?1:-1;
- function paint(side,other){
-  if(other&&entry<=0)return;
-  const pos=other?340-201*entry:85+17*entry;
-  const x=240+side*pos+(other?-side*37*entry:0),y=245-(other?Math.sin(entry*Math.PI)*35:0);
-  c.save();c.fillStyle='#889d6650';c.beginPath();c.ellipse(x,306,49,9,0,0,Math.PI*2);c.fill();c.restore();
-  frog(c,x,y,-side,tongue,g.clock+(other ? .7 : 0));
-  if(tongue>.55)heart(c,x+(side*5),y-82+3*Math.sin(g.clock*3),17*tongue,'#f17b96');
+ const m=g.meet,t=m.time;
+ if(m.phase==='poster'&&m.image){
+  c.fillStyle='#f1f0da';c.fillRect(0,0,480,480);status(g,'周末相册');
+  c.drawImage(m.image,40,38,400,400);footer(['保存海报','收好','返回']);return;
  }
- paint(solo,false);paint(-solo,true);
- if(m.phase==='lobby'){
-  for(const [i,label] of ['创建碰面码','输入碰面码'].entries()){
-   const x=26+i*217;box(x,331,208,52,17,m.cursor===i?'#e8f2c6':'#fffbed',m.cursor===i?'#719151':'#bfca9d');
-   text(label,x+104,357,19,'#385235','center',650);
+ meadow(c);status(g,'碰一碰');
+ text(t<1.05?'咦，碰到谁了？':t<2.45?'朋友来啦':t<4.25?'一起比个心':'比心成功',240,96,29,'#344d32','center',700);
+ paintPair(c,t,m.side);
+ if(t<1.7){
+  for(let i=0;i<2;i++){
+   const wave=(t*.9+i*.5)%1;c.save();c.globalAlpha=.45*(1-wave);c.strokeStyle='#91ad6b';c.lineWidth=2;
+   c.beginPath();c.ellipse(240,319,53+70*wave,10+10*wave,0,0,Math.PI*2);c.stroke();c.restore();
   }
-  text((m.cursor===2?'▸ ':'')+'单机看动画',240,406,16,'#5f7151','center',600);
- }else if(m.phase==='waiting'||m.phase==='paired'){
-  box(51,330,378,66,19,'#fffbee','#b7c693');
-  text(m.phase==='waiting'?'碰面码  '+m.code:'碰一下',240,353,24,'#365339','center',700);
-  text(m.phase==='waiting'?'轻点复制邀请链接':'碰面码  '+m.code,240,380,14,'#708159','center');
- }else if(m.phase==='done'){
-  box(111,337,258,50,22,'#fff1b8','#c5ab65');text(m.demo?'双机碰面可得 50 金币':'✦   +50 金币',240,363,22,'#80551b','center',700);
- }else if(t>3){
-  for(let i=0;i<6;i++){const n=(t-3-i*.12)/1.0;if(n>0&&n<1)heart(c,181+i*24,222-n*69,10*(1-n),'#fa9bb0');}
  }
- if(m.error||m.busy) {box(50,398,380,30,12,'#fffbeded');text(m.busy?'正在连接…':m.error,240,414,15,'#745646','center');}
- footer(m.phase==='lobby'?['下一项','确定','回家']:m.phase==='done'?['','回家','返回']:m.phase==='animation'?['','比心中','回家']:['复制邀请',m.phase==='paired'?'碰一下':m.phase==='waiting'?'邀请朋友':'比心中','回家']);
+ if(m.phase==='coins'){
+  const p=t-4.25;
+  for(let i=0;i<10;i++){
+   const f=(p-i*.065)/.85;if(f<0||f>1)continue;
+   const x=190+(i%5)*24+(376-190-i%5*24)*f,y=327-310*f-60*Math.sin(Math.PI*f);
+   c.fillStyle='#f9ca52';c.strokeStyle='#a77823';c.lineWidth=1.6;c.beginPath();c.ellipse(x,y,6,9,.2,0,Math.PI*2);c.fill();c.stroke();
+  }
+  box(151,346,178,50,24,'#fff3bb','#cdb26b');text('+50 金币',240,371,24,'#80551b','center',750);
+ }
 }

@@ -1,3 +1,5 @@
+import {drawDrowsy} from './drowsy.js';
+import {drawAdoption} from './adoption.js';
 import {drawMeeting} from './meeting-view.js';
 import {drawPond} from './pond-view.js';
 import {createShopView} from './shop-view.js';
@@ -63,7 +65,12 @@ export function createRenderer(canvas,assets){
    c.save();c.translate(121,378);c.rotate(-.24);
    const cushion=c.createRadialGradient(-4,-5,1,0,0,39);cushion.addColorStop(0,'#829647');cushion.addColorStop(1,'#657e36');
    c.fillStyle=cushion;c.beginPath();c.ellipse(0,0,34,19,0,0,Math.PI*2);c.fill();c.restore();
-   referencePose(c,assets.motion,g,1,55,274,128);
+   if(action==='drowsy'){
+    drawDrowsy(c,g);
+    const drift=(g.clock%2.6)/2.6;
+    c.save();c.globalAlpha=Math.sin(Math.PI*drift);
+    text('困…',174+drift*8,303-drift*17,16,'#e5efd9','center',650);c.restore();
+   }else referencePose(c,assets.motion,g,1,55,274,128);
   }
   if(g.petTime>0&&action==='book'){box(189,145,145,35,17,'#fffff1ed');text('呱，收到你的爱。',261,163,15,C.ink,'center');}
 
@@ -83,17 +90,15 @@ export function createRenderer(canvas,assets){
  function draw(g){
  c.setTransform(2,0,0,2,0,0);c.clearRect(0,0,W,H);box(0,0,W,H,0,C.pale);
  if(!g.powered){box(0,0,W,H,0,'#111a11');sprite(2,170,118,140,120);text('晚安，呱。',240,270,24,'#8fa87d','center');text('按侧边电源键，叫醒吉蛙。',240,308,15,'#59744d','center');return;}
+ if(g.boot){drawAdoption(g,{c,box,text,cover:assets.cover});return;}
  if(g.mode==='home'){
   room(g);status(g,scenes[g.save.scene]);text(`第 ${String(g.save.day).padStart(2,'0')} 天`,238,18,15,C.ink,'center');footer(['喂食','互动',roomPose(g)==='hungry'?'找吃的':'睡觉'],g.cursor);
  }else if(g.mode==='menu'){
   status(g,'吉蛙的小世界');heading('今天想做什么？');
   MENU.slice(0,6).forEach((m,i)=>{const x=18+(i%3)*151,y=102+Math.floor(i/3)*130;box(x,y,142,119,14,i===g.cursor?'#dcefb5':'#f8faec',i===g.cursor?'#779c3d':'#ced9bd');sprite([6,5,2,11,3,0][i],x+39,y+8,65,66);text(i===2&&g.save.hunger<=10?'找点吃的':m,x+71,y+95,17,C.ink,'center',i===g.cursor?650:500);});
-  for(const [i,label] of [[6,'♡  碰一碰'],[7,'跳一跳']]){
-   const x=i===6?18:246,sel=g.cursor===i;
-   box(x,359,216,65,15,sel?'#e4efbd':'#f7f5df',sel?'#70904d':'#c9d1aa');
-   if(i===7)food(10,x+30,373,37);
-   text(label,x+(i===7?123:108),392,21,'#49643e','center',700);
-  }
+  const sel=g.cursor===6;
+  box(18,359,444,65,15,sel?'#e4efbd':'#f7f5df',sel?'#70904d':'#c9d1aa');
+  food(10,179,372,38);text('跳一跳',259,392,21,'#49643e','center',700);
   footer(['下一项','进入','回家']);
  }else if(g.mode==='meeting'){
   drawMeeting(g,{c,box,text,status,footer});

@@ -1,122 +1,104 @@
-import {go,rewardMeeting} from './model.js';
-const readyKey='jiwa-meet-device';
-const payoutAt=4.6;
-const newState=()=>({code:'',id:'',side:0,paired:false,start:0,time:0,phase:'lobby',cursor:0,error:'',busy:false,demo:false});
-const item=(key)=>{try{return localStorage.getItem(key);}catch{return null;}};
-const keep=(key,value)=>{try{if(value)localStorage.setItem(key,value);else localStorage.removeItem(key);}catch{}};
-function deviceId(){
- let id=item(readyKey);
- if(!id){
-  const bytes=crypto.getRandomValues(new Uint8Array(16));
-  bytes[6]=(bytes[6]&15)|64;bytes[8]=(bytes[8]&63)|128;
-  const hex=Array.from(bytes,b=>b.toString(16).padStart(2,'0')).join('');
-  id=[hex.slice(0,8),hex.slice(8,12),hex.slice(12,16),hex.slice(16,20),hex.slice(20)].join('-');keep(readyKey,id);
- }
- return id;
+import {rewardMeeting} from './model.js';
+
+function uuid(){
+ if(crypto.randomUUID)return crypto.randomUUID();
+ const bytes=crypto.getRandomValues(new Uint8Array(16));
+ bytes[6]=bytes[6]&15|64;bytes[8]=bytes[8]&63|128;
+ return Array.from(bytes,(b,i)=>([4,6,8,10].includes(i)?'-':'')+b.toString(16).padStart(2,'0')).join('');
 }
-export function createMeeting(g,{storageKey,persist,openJoin,render}){
- const device=deviceId(),roomKey=storageKey+'-meeting';
- let state=g.meet=newState(),nextPoll=0,polling=false,startClock=0,version=0,lastMotion=0,motionActive=false;
- function reset(){state=g.meet=newState();nextPoll=0;startClock=0;polling=false;version++;keep(roomKey,null);}
- function award(id){
-  // A second tab of the same device may already have saved this receipt.
-  let saved;try{saved=JSON.parse(item(storageKey)||'null');}catch{}
-  if(saved?.meetings?.[id]&&!g.save.meetings[id]){
-   g.save.meetings[id]=saved.meetings[id];g.save.coins=saved.coins;
-  }else if(rewardMeeting(g,id))persist();
+function read(key){try{return JSON.parse(localStorage.getItem(key));}catch{return null;}}
+function write(key,value){try{if(value)localStorage.setItem(key,JSON.stringify(value));else localStorage.removeItem(key);}catch{}}
+export function createMeeting(g,{storageKey,persist,render,onPoster,onSound}){
+ const deviceKey='jiwa-impact-device',device=read(deviceKey)||uuid();
+ write(deviceKey,device);
+ const pendingKey=storageKey+'-impact';
+ let pending=null,checking=false,nextPoll=0,cooldown=0,priorMode=null;
+ const eligible=()=>g.powered&&!document.hidden&&!g.paused&&!g.boot&&!g.meet;
+ function award(m){
+  const saved=read(storageKey);
+  if(saved?.meetings?.[m.id]&&!g.save.meetings[m.id]){
+   g.save.meetings[m.id]=saved.meetings[m.id];g.save.coins=saved.coins;
+  }else if(rewardMeeting(g,m.id))persist();
  }
- function apply(r){
-  if(state.id&&state.id!==r.id)throw new Error('碰面码已过期');
-  Object.assign(state,{id:r.id,code:r.code,side:r.side,paired:r.paired,error:''});
-  keep(roomKey,JSON.stringify({id:r.id,code:r.code}));
-  if(r.start){
-   if(!state.start){
-    state.start=r.start;
-    startClock=performance.now()+(r.start-r.now);
-   }
-   state.time=Math.max(0,(performance.now()-startClock)/1000);
-   state.phase=state.time>=payoutAt?'done':'animation';
-   if(state.phase==='done')award(state.id);
-  }else state.phase=r.paired?'paired':'waiting';
+ function start(m){
+  if(g.meet||!eligible())return;
+  priorMode=g.mode;g.mode='meeting';
+  g.meet={id:m.id,side:m.side,stamp:m.start,time:0,phase:'solo',image:null};
+  if(pending?.poster){
+   g.meet.phase='poster';g.meet.time=6.1;g.meet.image=onPoster(g.meet);
+  }else onSound('connect');
+  render();
  }
- async function post(action,code){
-  const res=await fetch('/api/meet',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action,code,device}),signal:AbortSignal.timeout(10000)});
-  const data=await res.json();if(!res.ok){const err=new Error(data.error||'联机暂时未连上');err.status=res.status;throw err;}return data;
- }
- async function request(action,code=state.code){
-  if(state.busy)return;
-  const attempt=++version;state.busy=true;state.error='';
+ async function check(){
+  if(!pending||checking||!eligible())return;
+  const event=pending;checking=true;
   try{
-   const r=await post(action,code);
-   if(attempt===version)apply(r);
-  }catch(e){if(attempt===version){
-   if([403,404,410].includes(e.status))reset();
-   state.error=e.status?e.message:'连接中断，请重试';
-  }}finally{if(attempt===version){state.busy=false;nextPoll=performance.now()+800;}render();}
+   const action=event.sent||Date.now()-event.at>3200?'status':'impact';
+   const r=await fetch('/api/meet',{method:'POST',headers:{'Content-Type':'application/json'},
+    body:JSON.stringify({action,device,strike:event.strike}),signal:AbortSignal.timeout(6500)});
+   if(!r.ok)throw Error();
+   const data=await r.json();
+   if(pending!==event)return;
+   event.sent=true;write(pendingKey,event);
+   if(data.id){event.match=data;write(pendingKey,event);if(eligible())start(data);return;}
+   if(!data.waiting&&action==='status'){pending=null;write(pendingKey,null);}
+  }catch{
+   if(Date.now()-event.at>86400000){pending=null;write(pendingKey,null);}
+  }finally{checking=false;nextPoll=performance.now()+450;}
  }
- async function poll(){
-  const attempt=version;polling=true;
-  try{const r=await post('poll',state.code);if(attempt===version)apply(r);}
-  catch(e){if(attempt===version){
-   if([403,404,410].includes(e.status)){reset();state.error=e.message;}
-   else state.error='网络暂时断开，正在重连';
-  }}finally{polling=false;nextPoll=performance.now()+1000;}
+ function impact(){
+  if(!eligible()||pending||performance.now()<cooldown)return;
+  cooldown=performance.now()+3600;
+  pending={strike:uuid(),at:Date.now(),sent:false};write(pendingKey,pending);void check();
  }
- function step(dt){
-  if(g.mode!=='meeting'||!g.powered||g.paused)return;
-  if(state.phase==='animation'){
-   state.time=state.demo?state.time+dt:Math.max(0,(performance.now()-startClock)/1000);
-   if(state.time>=payoutAt){state.phase='done';if(!state.demo)award(state.id);}
-  }else if(state.code&&!state.busy&&!polling&&state.phase!=='done'&&performance.now()>=nextPoll)void poll();
- }
- function demo(){if(state.busy)return;state.demo=true;state.time=0;state.phase='animation';state.error='';}
- function motionPermission(){
-  const event=window.DeviceMotionEvent;
-  if(typeof event?.requestPermission==='function')event.requestPermission().then(v=>{motionActive=v==='granted';}).catch(()=>{});
-  else motionActive=!!event;
- }
- window.addEventListener('devicemotion',e=>{
-  if(!motionActive||document.hidden||g.mode!=='meeting'||!g.powered||g.paused||state.phase!=='paired'||state.busy)return;
-  const linear=e.acceleration&&[e.acceleration.x,e.acceleration.y,e.acceleration.z].some(Number.isFinite);
-  const a=linear?e.acceleration:e.accelerationIncludingGravity;
-  if(a&&Math.hypot(a.x||0,a.y||0,a.z||0)>(linear?13:21)&&performance.now()-lastMotion>850){
-   lastMotion=performance.now();void request('bump');
-  }
- });
- function join(code){motionPermission();void request('join',code.trim());}
- async function copy(){
-  const url=new URL(location.href);url.searchParams.set('meet',state.code);url.searchParams.delete('shop');
-  try{await navigator.clipboard.writeText(url.href);state.error='已复制邀请链接';}
-  catch{state.error='把屏幕上的 6 位碰面码告诉朋友';}
+ function previewContact(){
+  if(!eligible()||pending||performance.now()<cooldown)return false;
+  cooldown=performance.now()+1500;
+  const match={id:uuid(),side:0,start:Date.now()};
+  pending={at:Date.now(),match};write(pendingKey,pending);start(match);return true;
  }
  function leave(){
-  if(state.start&&!state.demo)award(state.id);
-  else if(state.code){const id=state.id;void post('leave',state.code).then(r=>{if(r.id===id&&r.start)award(id);}).catch(()=>{});}
-  reset();const url=new URL(location.href);if(url.searchParams.has('meet')){url.searchParams.delete('meet');history.replaceState(null,'',url);}
-  go(g,'home',1);render();
+  if(g.meet?.phase!=='poster')return;
+  g.mode=priorMode;priorMode=null;g.meet=null;pending=null;write(pendingKey,null);
+  cooldown=performance.now()+1100;render();
  }
+ function step(dt){
+  if(!g.meet){
+   if(pending?.match&&eligible())start(pending.match);
+   else if(pending&&!checking&&performance.now()>=nextPoll)void check();
+   return;
+  }
+  if(!g.powered||g.paused||document.hidden)return;
+  const m=g.meet;if(m.phase==='poster')return;
+  m.time+=dt;
+  if(m.phase==='solo'&&m.time>=1.05){m.phase='heart';onSound('join');}
+  if(m.phase==='heart'&&m.time>=4.25){m.phase='coins';award(m);onSound('coins');}
+  if(m.phase==='coins'&&m.time>=6.1){m.phase='poster';m.image=onPoster(m);if(pending){pending.poster=true;write(pendingKey,pending);}render();}
+ }
+ const motion=window.DeviceMotionEvent;
+ const permission=document.querySelector('#enable-motion');
+ if(typeof motion?.requestPermission==='function'){
+  permission.hidden=false;
+  permission.onclick=async()=>{
+   try{const allowed=await motion.requestPermission();permission.hidden=allowed==='granted';
+    if(!permission.hidden)permission.textContent='请在浏览器允许体感';}catch{permission.textContent='请在浏览器允许体感';}
+  };
+ }
+ let lastGravity=null;
+ window.addEventListener('devicemotion',e=>{
+  const a=e.acceleration;
+  if(a&&[a.x,a.y,a.z].some(Number.isFinite)){
+   if(Math.hypot(a.x||0,a.y||0,a.z||0)>12)impact();return;
+  }
+  const b=e.accelerationIncludingGravity;if(!b)return;
+  const v=[b.x||0,b.y||0,b.z||0];
+  if(lastGravity&&Math.hypot(...v.map((n,i)=>n-lastGravity[i]))>12)impact();
+  lastGravity=v;
+ });
  function key(k){
-  if(k==='c'){leave();return;}
-  if(state.busy)return;
-  if(state.phase==='lobby'){
-   if(k==='a')state.cursor=(state.cursor+1)%3;
-   if(k==='b'){if(state.cursor===0){motionPermission();void request('create');}else if(state.cursor===1)openJoin();else demo();}
-  }else if(state.phase==='done'){if(k==='b')leave();}
-  else if(k==='b'&&state.phase==='paired'){motionPermission();void request('bump');}
-  else if((k==='b'||k==='a')&&state.code&&!state.start)void copy();
+  if(g.meet?.phase!=='poster')return;
+  if(k==='a')onPoster(g.meet,true);else leave();
  }
- function tap(x,y){
-  if(y>=438){key(['a','b','c'][Math.min(2,Math.floor(x/160))]);return;}
-  if(state.phase==='lobby'&&y>=325&&y<=425){
-   state.cursor=y>=391?2:x<240?0:1;key('b');
-  }else if(['paired','waiting','done'].includes(state.phase)&&y>=150&&y<=424)key('b');
- }
- function enter(){if(!g.powered||g.paused||g.save.poisoned)return;go(g,'meeting');render();}
- function resume(invite){
-  let old;try{old=JSON.parse(item(roomKey));}catch{}
-  if(g.save.poisoned)return;
-  if(invite&&/^\d{6}$/.test(invite)&&old?.code!==invite){enter();openJoin(invite);return;}
-  if(old?.code){enter();state.id=old.id;state.code=old.code;state.phase='waiting';void request('poll');}
- }
- return {step,key,tap,join,enter,resume,leave};
+ return {step,previewContact,key,tap(x,y){if(y>=420&&x<180)key('a');else key('b');},
+  resume(){pending=read(pendingKey);if(pending&&Date.now()-pending.at>86400000){pending=null;write(pendingKey,null);}}};
 }

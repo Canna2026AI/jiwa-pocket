@@ -83,11 +83,12 @@ test('food prepares at its own station before being carried to the open mouth',a
 test('home is the sofa in every time of day, including after activities and a long idle',async()=>{
  const {roomPose,setScene}=await import('../src/model.js');
  for(const scene of ['day','night']){
+  const expected=scene==='night'?'drowsy':'book';
   const g=createGame(JSON.stringify({scene,coins:116}));
-  assert.equal(roomPose(g),'book');tick(g,18);assert.equal(roomPose(g),'book');
+  assert.equal(roomPose(g),expected);tick(g,18);assert.equal(roomPose(g),expected);
   setScene(g,scene);press(g,'b','b','a','a','a','b');tick(g,5);
-  assert.equal(g.mode,'home');assert.equal(roomPose(g),'book');
-  press(g,'a','a','b','b');tick(g,5);input(g,'c');assert.equal(roomPose(g),'book');
+  assert.equal(g.mode,'home');assert.equal(roomPose(g),expected);
+  press(g,'a','a','b','b');tick(g,5);input(g,'c');assert.equal(roomPose(g),expected);
  }
 });
 test('only an explicit sleep action puts the frog to bed and waking returns it to its book',async()=>{

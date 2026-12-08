@@ -1,54 +1,55 @@
-import {createHash,randomInt,randomUUID} from 'node:crypto';
+import {createHash,randomUUID} from 'node:crypto';
 
 export class MeetingError extends Error {
  constructor(status,message){super(message);this.status=status;}
 }
-const fail=(status,message)=>{throw new MeetingError(status,message);};
-const lifetime=10*60*1000;
 const uuid=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const windowMs=3200,receiptMs=24*60*60*1000;
+const digest=value=>createHash('sha256').update(value).digest('hex');
 
-export function meetingService(store,now=Date.now){
- const view=(room,player)=>({id:room.id,code:room.code,side:room.players.indexOf(player),
-  paired:room.players.length===2,start:room.start,expires:room.expires,now:now()});
- return async({action,code,device}={})=>{
-  if(!uuid.test(device)||!['create','join','poll','bump','leave'].includes(action))fail(400,'碰面请求无效');
-  const player=createHash('sha256').update(device).digest('hex');
-  if(action==='create'){
-   for(let attempt=0;attempt<5;attempt++){
-    code=String(randomInt(100000,1000000));
-    const room={id:randomUUID(),code,players:[player],start:0,closed:false,expires:now()+lifetime};
-    if(await store.write(code,room,null))return view(room,player);
-   }
-   fail(503,'稍后再试一次');
-  }
-  if(typeof code!=='string'||!/^\d{6}$/.test(code))fail(400,'请输入 6 位碰面码');
-  for(let attempt=0;attempt<5;attempt++){
-   const record=await store.read(code);
-   if(!record)fail(404,'碰面码不存在，请检查号码');
-   const room=record.room;
-   if(room.closed||(!room.start&&room.expires<=now()))fail(410,'这次碰面已结束');
-   let changed=false;
-   if(!room.players.includes(player)){
-    if(action!=='join')fail(403,'请先加入碰面');
-    if(room.players.length===2)fail(409,'两只吉蛙已经到齐了');
-    room.players.push(player);changed=true;
-   }
-   if(action==='bump'&&!room.start){
-    if(room.players.length!==2)fail(409,'再等另一只吉蛙加入');
-    room.start=now()+1500;changed=true;
-   }
-   if(action==='leave'&&!room.start){room.closed=true;changed=true;}
-   if(!changed||await store.write(code,room,record.etag))return view(room,player);
-  }
-  fail(503,'正在同步，再试一下');
- };
+// A Wi-Fi router can give each phone its own IPv6 address within one /64.
+function localNetwork(value){
+ const addr=value.split('%')[0].toLowerCase();
+ if(addr.startsWith('::ffff:')&&addr.includes('.'))return addr.slice(7);
+ if(!addr.includes(':'))return addr;
+ const [left,right='']=addr.split('::');
+ const head=left?left.split(':'):[],tail=right?right.split(':'):[];
+ return [...head,...Array(Math.max(0,8-head.length-tail.length)).fill('0'),...tail]
+  .slice(0,4).map(part=>Number.parseInt(part,16).toString(16)).join(':');
 }
 
-// The local development server keeps rooms until it restarts.
+export function meetingService(store,now=Date.now){
+ return async({action,device,strike}={},network)=>{
+  if(!network||!uuid.test(device)||!uuid.test(strike)||!['impact','status'].includes(action))
+   throw new MeetingError(400,'无效的触碰事件');
+  const player=digest(device),bucket='contacts-'+digest(localNetwork(network));
+  for(let attempt=0;attempt<7;attempt++){
+   const record=await store.read(bucket),time=now();
+   const room=record?.room??{waiting:[],matches:[]};
+   room.matches=room.matches.filter(m=>time-m.start<receiptMs);
+   room.waiting=room.waiting.filter(p=>time-p.at<windowMs);
+   const view=m=>({id:m.id,start:m.start,side:m.players.findIndex(p=>p.player===player),now:time});
+   const match=room.matches.find(m=>m.players.some(p=>p.player===player&&p.strike===strike));
+   if(match)return view(match);
+   const pending=room.waiting.find(p=>p.player===player);
+   if(action==='status'||pending||room.matches.some(m=>time-m.start<8000&&m.players.some(p=>p.player===player)))
+    return {waiting:pending?.strike===strike,now:time};
+   const contact={player,strike,at:time};
+   const other=room.waiting.shift();
+   let pair;
+   if(other){
+    pair={id:randomUUID(),start:time,players:[other,contact]};
+    room.matches.push(pair);
+   }else room.waiting.push(contact);
+   if(await store.write(bucket,room,record?.etag??null))return pair?view(pair):{waiting:true,now:time};
+  }
+  throw new MeetingError(503,'连接繁忙');
+ };
+}
 export function memoryRooms(){
  const rooms=new Map();
- return {async read(code){return structuredClone(rooms.get(code));},async write(code,room,version){
-  const old=rooms.get(code);if((old?.etag??null)!==version)return false;
-  rooms.set(code,{etag:(version??0)+1,room:structuredClone(room)});return true;
+ return {async read(key){return structuredClone(rooms.get(key));},async write(key,room,version){
+  const old=rooms.get(key);if((old?.etag??null)!==version)return false;
+  rooms.set(key,{etag:(version??0)+1,room:structuredClone(room)});return true;
  }};
 }
