@@ -182,17 +182,18 @@ export function createShopView({c,box,text,food,status,footer,environment,assets
       center('Lv.'+tier,57,y+27,19,open?tint.deep:muted,750);center(open?'已开放':'未解锁',57,y+52,13,muted);
     }
     for(const {item,x,y,w,h} of cells){
-      const open=lvl>=item.level,sel=current===item;
+      const open=g.save.collected.includes(item.id),sel=current===item;
       box(x,y,w,h,11,sel?'#ecf3d3':cream,sel?'#628547':'#d1d0b3');
-      c.save();if(!open)c.globalAlpha=.46;
-      drawShopItem(c,item.id,x+(w-57)/2,y-2,57);c.restore();center(item.name,x+w/2,y+61,13,open?ink:muted,sel?700:550);
-      if(!open)icon(c,'lock',x+w-20,y+4,16,muted);
+      if(open)drawShopItem(c,item.id,x+(w-57)/2,y-2,57);
+      else icon(c,'lock',x+(w-25)/2,y+12,25,muted);
+      center(open?item.name:'未收录',x+w/2,y+61,13,open?ink:muted,sel?700:550);
     }
     box(19,347,442,75,13,'#eef0dc','#c4caaa');
     const owned=current.kind==='food'?(g.save.inventory[current.id]??0):g.save.owned.includes(current.id);
-    left(current.name,34,369,18,ink,700);
-    text(lvl<current.level?'累计 '+LEVEL_POINTS[current.level-1]+' 个任务解锁':current.kind==='food'?'库存 ×'+owned:owned?'已收藏':'可抽取',445,369,14,tiers[current.level].deep,'right',650);
-    left(current.desc,34,399,14,muted);
+    const found=g.save.collected.includes(current.id);
+    left(found?current.name:'未收录图鉴',34,369,18,ink,700);
+    text(lvl<current.level?'累计 '+LEVEL_POINTS[current.level-1]+' 个任务解锁':!found?'抽到后收录':current.kind==='food'?'已收录 · 库存 ×'+owned:'已收录',445,369,14,tiers[current.level].deep,'right',650);
+    left(found?current.desc:'从这一等级的福袋中抽到它，即可打开图鉴。',34,399,14,muted);
     footer(['下一张','回商店','回商店']);
   }
   return {draw(g){if(g.mode==='shop')shop(g);else if(g.mode==='wardrobe')wardrobe(g);else collection(g);}};

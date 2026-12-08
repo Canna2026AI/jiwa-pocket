@@ -1,4 +1,5 @@
-import {jumpRange} from './pond.js';
+import {SPLASH_SECONDS} from './pond.js';
+import {drawAscent} from './pond-ascent.js';
 
 function ellipse(c,x,y,rx,ry,color,angle=0){
  c.fillStyle=color;c.beginPath();c.ellipse(x,y,rx,ry,angle,0,Math.PI*2);c.fill();
@@ -21,7 +22,7 @@ function lily(c,x,y,r,flower){
   ellipse(c,x-r*.62,y-5,2.4,2,'#edba57');
  }
 }
-export function drawPond(g,{c,box,text,walkingFrog}){
+export function drawPond(g,{c,box,text,walkingFrog,hero}){
  const p=g.pond,screen=x=>101+x-p.camera;
  const water=c.createLinearGradient(0,30,90,440);
  water.addColorStop(0,'#e1ead2');water.addColorStop(.4,'#b9e0cc');water.addColorStop(1,'#78bdb0');
@@ -52,32 +53,49 @@ export function drawPond(g,{c,box,text,walkingFrog}){
  }
  const frogX=screen(p.x),frogY=p.y;
  if(p.phase==='splash'||p.phase==='failed'){
-  const ripple=Math.min(1,p.elapsed/.5);
-  c.strokeStyle='#f6fbe2';c.lineWidth=2;
-  for(const r of [12,24]){c.beginPath();c.ellipse(frogX,frogY,r+ripple*18,4+ripple*6,0,0,2*Math.PI);c.stroke();}
-  if(p.phase==='splash')for(let i=0;i<6;i++){
-   const t=(i-2.5)/3;ellipse(c,frogX+t*(12+30*ripple),frogY-(1-Math.abs(t)*.4)*30*Math.sin(Math.PI*ripple),2,4,'#eff9de',t);
+  const ripple=Math.min(1,p.elapsed/SPLASH_SECONDS);
+  c.save();c.beginPath();c.rect(0,34,480,frogY-32);c.clip();
+  const dip=Math.min(1,ripple/.34),peek=Math.max(0,(ripple-.53)/.47);
+  walkingFrog(g,frogX,frogY+53*dip-26*peek+Math.sin(g.clock*3)*1.6,63,1,false);
+  c.restore();
+  c.strokeStyle='#eafaec';c.lineWidth=2.5;
+  for(const r of [10,23]){c.beginPath();c.ellipse(frogX,frogY+1,r+22*ripple,3+8*ripple,0,0,2*Math.PI);c.stroke();}
+  if(p.phase==='splash')for(let i=0;i<9;i++){
+   const u=(i-4)/4, arc=Math.sin(Math.PI*Math.min(1,ripple*1.45));
+   ellipse(c,frogX+u*(9+38*ripple),frogY-(1-.5*Math.abs(u))*54*arc,2.4,3.8,'#f1ffef',u);
   }
  }else{
   const lift=p.phase==='air'?Math.sin(Math.PI*p.elapsed/p.flight.duration)*(60+34*p.charge):0;
   ellipse(c,frogX,frogY,Math.max(6,17-lift*.10),5,'#345e4d42');
   c.save();c.translate(frogX,frogY-lift);
   if(p.phase==='charging'){c.scale(1+.12*p.charge,1-.22*p.charge);}
-  walkingFrog(g,0,0,63,1,p.phase==='air');c.restore();
+  walkingFrog(g,0,0,63,1,p.phase==='air');
+  if(p.steps===0&&p.phase==='ready'){
+   const beat=p.introTime%3,tongue=Math.sin(Math.PI*Math.min(1,Math.max(0,(beat-.12)/.55)));
+   if(tongue>.02){
+    c.strokeStyle='#753a4f';c.lineCap='round';c.lineWidth=4.4;
+    c.beginPath();c.moveTo(9,-31);c.quadraticCurveTo(12+18*tongue,-30,12+36*tongue,-33-5*tongue);c.stroke();
+    c.strokeStyle='#f4849c';c.lineWidth=2.8;c.stroke();
+   }
+   if(beat<.45||beat>1.15){const fx=44+Math.sin(beat*6)*5,fy=-42+Math.cos(beat*4)*3;
+    ellipse(c,fx-2,fy-2,2.8,1.5,'#f2f6df',-.7);ellipse(c,fx+1,fy,2,1.5,'#506955');}
+  }
+  c.restore();
+  const since=p.introTime-p.lastLanding;
+  if(since>=0&&since<.8){c.save();c.globalAlpha=Math.min(1,(.8-since)*4);text('+1',frogX+26,frogY-47-18*since,19,'#795b12','center',750);c.restore();}
+
  }
  box(17,48,170,34,17,'#fcfaeae8','#aac69d');
  text('第 '+(1+Math.floor(p.steps/5))+' 关  ·  已跳 '+p.steps+' 片',102,66,16,'#365b4c','center',650);
  box(286,48,177,34,17,'#fcfaeae8','#aac69d');
- text('金币进度  '+g.save.pondProgress+' / 4',374,66,16,'#365b4c','center',650);
+ text('本局金币  '+p.steps,374,66,16,'#365b4c','center',650);
  if(p.phase==='failed'){
   box(96,114,288,84,20,'#fffbedf5','#91ad85');text('扑通，落水啦！',240,140,23,'#385840','center',700);
-  text('本次 '+p.steps+' 片 · 按住再闯一次',240,173,16,'#587151','center');return;
+  text('本次 '+p.steps+' 片 · 点一下再闯一次',240,173,16,'#587151','center');return;
  }
- const range=jumpRange(p);
- box(57,326,366,61,17,'#fffbedef','#9aba98');
- text(p.phase==='air'?'起跳！':p.phase==='splash'?'扑通…':'按住黄键或画面，指针到绿区时松开',240,344,16,'#385840','center',650);
- const x=85,y=360,w=310,lo=Math.max(0,range.min),hi=Math.min(1,range.max);
- box(x,y,w,11,5,'#d4dfc3');
- if((p.phase==='ready'||p.phase==='charging')&&hi>lo)box(x+lo*w,y,(hi-lo)*w,11,5,'#73a869');
- ellipse(c,x+w*p.charge,y+5,5.5,8.5,'#344f42');
+ if(p.phase==='ascent'){drawAscent(c,p,hero,text);return;}
+ if(p.steps===0&&p.phase==='ready'){
+  box(96,343,288,37,18,'#fffbeddf','#a7c1a0');
+  text('按住蓄力，松开跳向下一片荷叶',240,362,16,'#385840','center',650);
+ }
 }

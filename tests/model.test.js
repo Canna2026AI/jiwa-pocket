@@ -6,7 +6,13 @@ function cafe(g){press(g,'b','b','b');tick(g,1.3);input(g,'b');}
 function mix(g){cafe(g);press(g,'b','a','b','a','b');for(let i=0;i<12;i++){input(g,'b');tick(g,.12);}}
 test('three buttons navigate home menu map and drinks',()=>{const g=createGame();cafe(g);assert.equal(g.mode,'ingredients');assert.equal(g.selected.length,0);});
 test('a correct drink is scored, unlocks next order and pays once',()=>{const g=createGame();mix(g);assert.equal(g.mode,'result');assert.equal(g.stars,3);const coins=g.save.coins;input(g,'b');assert.equal(g.save.coins,coins+36);assert.equal(g.save.unlocked,2);input(g,'b');assert.equal(g.save.coins,coins+36);});
-test('wrong ingredients lower score and do not unlock',()=>{const g=createGame();cafe(g);press(g,'a','a','a','b','a','b','a','b');for(let i=0;i<12;i++){input(g,'b');tick(g,.12);}assert.equal(g.stars,1);input(g,'b');assert.equal(g.save.unlocked,1);});
+test('a wrong ingredient fails immediately and restarts this order without earnings or progress',()=>{
+ const g=createGame();cafe(g);press(g,'b','a','a','a','b');
+ assert.equal(g.mode,'recipeFailed');assert.equal(g.reward,0);assert.equal(g.stars,0);
+ tick(g,10);assert.equal(g.save.coins,80);assert.equal(g.save.completed,0);assert.equal(g.save.taskPoints,0);
+ input(g,'b');assert.equal(g.mode,'ingredients');assert.deepEqual(g.selected,[]);assert.equal(g.remaining,6);
+ assert.equal(g.save.unlocked,1);assert.equal(g.order,0);
+});
 test('ingredients cannot repeat and back removes last ingredient',()=>{const g=createGame();cafe(g);press(g,'b','b');assert.equal(g.selected.length,1);input(g,'c');assert.equal(g.selected.length,0);});
 test('power off freezes shake timer',()=>{const g=createGame();cafe(g);press(g,'b','a','b','a','b');input(g,'power');tick(g,50);assert.equal(g.mode,'shake');assert.equal(g.remaining,6);input(g,'power');tick(g,13);assert.equal(g.mode,'result');});
 test('shop draw costs five and its receipt cannot charge a second time',()=>{
@@ -22,7 +28,7 @@ test('shop draw costs five and its receipt cannot charge a second time',()=>{
  assert.equal(g.save.coins,75);
 });
 test('persisted saves validate input and reload ownership and progress',()=>{const g=createGame();mix(g);input(g,'b');const restored=createGame(serialize(g));assert.equal(restored.save.coins,116);assert.equal(restored.save.unlocked,2);for(const data of ['bad',null,'{"coins":-90,"unlocked":999,"energy":"nan","owned":["evil"]}']){const s=createGame(data).save;assert.ok(Number.isFinite(s.energy));assert.ok(s.coins>=0);assert.ok(s.unlocked<=3);assert.ok(!s.owned.includes('evil'));}});
-test('returning from shake allows replacing one ingredient and retrying',()=>{const g=createGame();cafe(g);press(g,'b','a','b','a','b');assert.equal(g.mode,'shake');press(g,'c','a','b');assert.equal(g.mode,'shake');assert.equal(g.selected.length,3);});
+test('returning from shake allows replacing one ingredient and retrying',()=>{const g=createGame();cafe(g);press(g,'b','a','b','a','b');assert.equal(g.mode,'shake');press(g,'c','b');assert.equal(g.mode,'shake');assert.equal(g.selected.length,3);});
 test('opening a food card takes the player to that stocked meal',async()=>{
  const {drawCard}=await import('../src/model.js');
  const {getFeedMenu}=await import('../src/shop-catalog.js');

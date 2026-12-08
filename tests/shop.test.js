@@ -7,6 +7,7 @@ import {jumpRange} from '../src/pond.js';
 function land(g){
  const {min,max}=jumpRange(g.pond);
  input(g,'jumpDown');tick(g,(min+max)/2*1.15);input(g,'jumpUp');tick(g,1);
+ if(g.pond.phase==='ascent')tick(g,3);
  assert.equal(g.pond.phase,'ready');
 }
 
@@ -28,7 +29,7 @@ test('showcase gives access to all levels while growth starts with just the firs
  assert.equal(gameplay.save.unlocked,1);
 });
 
-test('only four completed pond landings give coins and a growth point, including across reloads',()=>{
+test('each landing pays once; four count toward the growth track even across reloads',()=>{
  let g=createGame(null,{growth:true});
  const start=g.save.coins;
  go(g,'park');
@@ -38,17 +39,17 @@ test('only four completed pond landings give coins and a growth point, including
  go(g,'park');
  for(let i=0;i<3;i++){land(g);}
  assert.equal(g.save.pondProgress,3);
- assert.equal(g.save.coins,start);
+ assert.equal(g.save.coins,start+3);
  g=createGame(serialize(g));go(g,'park');land(g);
- assert.equal(g.save.coins,start+5);
+ assert.equal(g.save.coins,start+4);
  assert.equal(g.save.taskPoints,1);
  assert.equal(g.save.pondProgress,0);
- tick(g,20);assert.equal(g.save.coins,start+5);
+ tick(g,20);assert.equal(g.save.coins,start+4);
  for(let task=2;task<=5;task++){
   for(let i=0;i<4;i++){land(g);}
   assert.equal(shopLevel(g.save),task<5?2:3);
   assert.equal(g.save.taskPoints,task);
-  assert.equal(g.save.coins,start+task*5);
+  assert.equal(g.save.coins,start+task*4);
   assert.ok(drawPool(g.save).every(item=>item.level<=shopLevel(g.save)));
  }
 });
@@ -136,8 +137,18 @@ test('selling an order and finishing the pond challenge share the same growth tr
  assert.equal(shopLevel(g.save),2);
  assert.ok(drawPool(g.save).some(item=>item.id==='berry-milk'));
  assert.ok(!drawPool(g.save).some(item=>item.id==='raincoat'));
- assert.equal(g.save.coins,121);
+ assert.equal(g.save.coins,120);
  const restored=createGame(serialize(g));
  assert.equal(shopLevel(restored.save),2);
- assert.equal(restored.save.coins,121);
+ assert.equal(restored.save.coins,120);
+});
+
+test('catalog counts distinct prizes, remembers eaten food, and migrates wearable and food inventory',()=>{
+ const g=createGame(JSON.stringify({owned:['headphones'],inventory:{'berry-milk':1}}));
+ assert.deepEqual(g.save.collected,['headphones','berry-milk']);
+ go(g,'shop');drawItem(g,'honey-toast');input(g,'c');drawItem(g,'honey-toast');
+ assert.equal(g.save.collected.length,3);
+ for(let i=0;i<2;i++){go(g,'feed',4);beginFeeding(g);tick(g,5);}
+ assert.equal(g.save.inventory['honey-toast'],undefined);
+ assert.deepEqual(createGame(serialize(g)).save.collected.sort(),['berry-milk','headphones','honey-toast']);
 });

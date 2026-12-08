@@ -1,6 +1,8 @@
+import {pondInstruments} from './pond-sound.js';
 export function createSoundtrack(){
  const track=new Audio('/assets/weekend-loop.m4a');
  track.id='bgm';track.loop=true;track.preload='auto';document.body.append(track);
+ let instruments=null,previousPond=null,previousPhase='',previousSteps=0;
  let muted=false,level=60,remembered=60,unlocked=false,active=true,wanted=false,context,bus,media;
  try{
   const prefs=JSON.parse(localStorage.getItem('jiwa-sound-v3')||'null');
@@ -12,6 +14,7 @@ export function createSoundtrack(){
  function sync(){
   const on=!muted&&level>0&&active;
   if(bus)bus.gain.value=on?level/100:0;
+  if(!on)instruments?.stop();
   track.muted=!on;track.volume=media?1:level/100*.44;
   const play=on&&unlocked;
   if(play===wanted)return;
@@ -21,7 +24,7 @@ export function createSoundtrack(){
   unlocked=true;
   if(!context)try{
    context=new (window.AudioContext||window.webkitAudioContext)();
-   bus=context.createGain();bus.connect(context.destination);
+   bus=context.createGain();bus.connect(context.destination);instruments=pondInstruments(context,bus);
    const music=context.createGain();music.gain.value=.44;music.connect(bus);
    media=context.createMediaElementSource(track);media.connect(music);
   }catch{}
@@ -33,6 +36,18 @@ export function createSoundtrack(){
   unlock,setActive(v){if(active!==v){active=v;sync();}},
   toggle(){if(level===0){level=remembered;muted=false;}else muted=!muted;sync();save();},
   setLevel(v){if(!Number.isFinite(v))return;level=Math.max(0,Math.min(100,Math.round(v)));muted=level===0;if(level>0)remembered=level;sync();save();},
+  pond(p){
+   if(!p){if(previousPond)instruments?.stop();previousPond=null;previousPhase='';previousSteps=0;return;}
+   if(previousPond!==p){previousPhase='';previousSteps=0;}
+   if(instruments&&this.enabled&&active&&unlocked){
+    if(p.steps>previousSteps)instruments.play('land');
+    if(p.phase!==previousPhase){
+     if(['charging','air','splash','ascent'].includes(p.phase))instruments.play(p.phase,p.charge);
+     else if(previousPhase==='charging')instruments.stop();
+    }
+   }
+   previousPond=p;previousPhase=p.phase;previousSteps=p.steps;
+  },
   beep(key){
    if(!bus||!this.enabled||!active||!unlocked)return;
    const tone=context.createOscillator(),gain=context.createGain();tone.type='sine';

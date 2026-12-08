@@ -41,15 +41,17 @@ test('short and overlong jumps fall in; restarts reset distance but keep all pri
  }
  function land(){
   const r=jumpRange(g.pond);takeoff((r.min+r.max)/2);
-  assert.equal(g.pond.phase,'ready');
+  const special=[11,21].includes(g.pond.steps);
+  assert.equal(g.pond.phase,special?'ascent':'ready');
+  if(special){const coins=g.save.coins;input(g,'jumpDown');tick(g,3);assert.equal(g.pond.phase,'ready');assert.equal(g.save.coins,coins);}
  }
- for(let i=1;i<=11;i++){land();assert.equal(g.pond.steps,i);}
- assert.equal(g.save.coins,90);assert.equal(g.save.pondProgress,3);
+ for(let i=1;i<=23;i++){land();assert.equal(g.pond.steps,i);assert.equal(g.save.coins,80+i);}
+ assert.equal(g.save.coins,103);assert.equal(g.save.pondProgress,3);
  for(const power of [0,1]){
-  takeoff(power);assert.equal(g.pond.phase,'splash');tick(g,.6);
+  takeoff(power);assert.equal(g.pond.phase,'splash');tick(g,1.2);
   assert.equal(g.pond.phase,'failed');assert.equal(g.save.pondProgress,3);
   input(g,'jumpDown');assert.equal(g.pond.steps,0);input(g,'jumpCancel');
-  assert.equal(g.pond.phase,'ready');assert.equal(g.save.coins,90);
+  assert.equal(g.pond.phase,'ready');assert.equal(g.save.coins,103);
  }
- land();assert.equal(g.save.coins,95);assert.equal(g.save.taskPoints,3);
+ land();assert.equal(g.save.coins,104);assert.equal(g.save.taskPoints,6);
 });

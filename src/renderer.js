@@ -1,7 +1,7 @@
 import {drawMeeting} from './meeting-view.js';
 import {drawPond} from './pond-view.js';
 import {createShopView} from './shop-view.js';
-import {shopLevel,LEVEL_POINTS} from './shop-catalog.js';
+import {shopLevel,CATALOG} from './shop-catalog.js';
 import {drawCharacter,referencePose} from './character.js';
 import {walkPosition} from './movement.js';
 import {drawFeeding} from './feeding-view.js';
@@ -19,6 +19,15 @@ export function createRenderer(canvas,assets){
  const tile=(image,index,cols,rows,x,y,w,h=w)=>{const sw=image.width/cols,sh=image.height/rows;c.drawImage(image,(index%cols)*sw,Math.floor(index/cols)*sh,sw,sh,x,y,w,h);};
  const pose=(i,x,y,w,h=w)=>tile(assets.actions,i,4,4,x,y,w,h);
  const food=(i,x,y,w,h=w)=>tile(assets.food,i,4,3,x,y,w,h);
+ const dish=(index,x,y,size)=>tile(assets.orders,index,3,1,x,y,size);
+ function ingredient(i,x,y,size){
+  if(i!==5){food([4,3,5,1,7][i],x,y,size);return;}
+  c.save();c.translate(x,y);c.scale(size/48,size/48);
+  const bag=new Path2D('M13 5 L34 5 L31 12 Q39 23 40 39 Q30 44 9 40 Q8 28 16 13 Z');
+  c.fillStyle='#f3dec2';c.strokeStyle='#76644e';c.lineWidth=1.8;c.fill(bag);c.stroke(bag);
+  c.stroke(new Path2D('M15 11 L32 11 M25 34 L25 19 M25 27 Q16 27 18 21 Q24 22 25 27 M25 24 Q26 18 32 17 Q32 23 25 24'));
+  c.restore();
+ }
  const environment=(image,i)=>tile(image,i,2,2,0,0,W,H);
  function walkingFrog(g,feetX,feetY,size,facing,moving){
   const step=moving?Math.floor(g.clock*6)%2:0;
@@ -60,7 +69,7 @@ export function createRenderer(canvas,assets){
 
  }
  function location(g){
-  if(g.mode==='park'){drawPond(g,{c,box,text,walkingFrog});return;}
+  if(g.mode==='park'){drawPond(g,{c,box,text,walkingFrog,hero:assets.hero});return;}
   environment(assets.world,0);
   if(g.mode==='travel'){
    const p=walkPosition(g);walkingFrog(g,p.x,p.y,34+p.y*.071,p.facing,true);
@@ -79,27 +88,39 @@ export function createRenderer(canvas,assets){
  }else if(g.mode==='menu'){
   status(g,'吉蛙的小世界');heading('今天想做什么？');
   MENU.slice(0,6).forEach((m,i)=>{const x=18+(i%3)*151,y=102+Math.floor(i/3)*130;box(x,y,142,119,14,i===g.cursor?'#dcefb5':'#f8faec',i===g.cursor?'#779c3d':'#ced9bd');sprite([6,5,2,11,3,0][i],x+39,y+8,65,66);text(i===2&&g.save.hunger<=10?'找点吃的':m,x+71,y+95,17,C.ink,'center',i===g.cursor?650:500);});
-  box(18,359,444,65,15,g.cursor===6?'#e4efbd':'#f7f5df',g.cursor===6?'#70904d':'#c9d1aa');
-  text('♡   碰一碰',42,391,21,'#49643e','left',700);text('和朋友比心',434,392,16,'#6d795c','right');
+  for(const [i,label] of [[6,'♡  碰一碰'],[7,'跳一跳']]){
+   const x=i===6?18:246,sel=g.cursor===i;
+   box(x,359,216,65,15,sel?'#e4efbd':'#f7f5df',sel?'#70904d':'#c9d1aa');
+   if(i===7)food(10,x+30,373,37);
+   text(label,x+(i===7?123:108),392,21,'#49643e','center',700);
+  }
   footer(['下一项','进入','回家']);
  }else if(g.mode==='meeting'){
   drawMeeting(g,{c,box,text,status,footer});
  }else if(['map','travel','park'].includes(g.mode)){
   location(g);status(g,g.mode==='park'?'荷塘挑战':g.mode==='travel'?'出发啦 · 一起走走':'呱呱小镇');
-  footer(g.mode==='park'?['回小镇',g.pond.phase==='failed'?'再闯一次':'蓄力跳','回家']:g.mode==='travel'?['','走路中…','回家']:['选地点','去这里','回家']);
+  footer(g.mode==='park'?['回小镇',g.pond.phase==='failed'?'再闯一次':g.pond.phase==='ascent'?'出神中':'蓄力跳','回家']:g.mode==='travel'?['','走路中…','回家']:['选地点','去这里','回家']);
  }else if(g.mode==='orders'){
-  environment(assets.world,2);box(10,43,460,377,20,'#f4f8e9ed');status(g,'调饮小店');heading('今日饮料订单','选好配料，6 秒摇匀。三星解锁下一杯。');
-  RECIPES.forEach((r,i)=>{const y=120+i*77,locked=i>=g.save.unlocked;box(23,y,434,67,14,i===g.cursor?'#dfedbb':C.white,i===g.cursor?'#7b9b42':C.line);sprite(10,36,y+3,56,58);text(`0${i+1}`,106,y+21,13,C.muted);text(r.name,106,y+44,21,locked?'#99a38b':C.ink);text(locked?'未解锁':`${r.reward} 金币`,431,y+35,17,locked?'#9da790':C.ink,'right');});footer(['选订单','接单','小镇']);
+  environment(assets.world,2);box(10,43,460,377,20,'#f4f8e9ed');status(g,'调饮小店');heading('今日订单','依配方制作，三星解锁下一单。');
+  RECIPES.forEach((r,i)=>{const y=120+i*77,locked=i>=g.save.unlocked;box(23,y,434,67,14,i===g.cursor?'#dfedbb':C.white,i===g.cursor?'#7b9b42':C.line);dish(i,35,y+4,60);text(`0${i+1}`,106,y+21,13,C.muted);text(r.name,106,y+44,21,locked?'#99a38b':C.ink);text(locked?'未解锁':`${r.reward} 金币`,431,y+35,17,locked?'#9da790':C.ink,'right');});footer(['选订单','接单','小镇']);
  }else if(g.mode==='ingredients'){
   environment(assets.world,2);box(10,43,460,377,20,'#f4f8e9ed');status(g,'调饮小店 · 选配料');text(RECIPES[g.order].name,240,59,22,C.ink,'center',650);text('配方：'+RECIPES[g.order].items.map(i=>INGREDIENTS[i]).join(' + '),240,88,16,C.muted,'center');
-  for(let i=0;i<3;i++){const x=91+i*105;box(x,109,88,68,12,'#fffdf4','#b7c5a3');if(g.selected[i]!==undefined){food([4,3,5,1,7,6][g.selected[i]],x+23,110,42);text(INGREDIENTS[g.selected[i]],x+44,162,14,C.ink,'center',650);}else text('+',x+44,143,30,'#bec9aa','center');}
-  INGREDIENTS.forEach((s,i)=>{const x=21+(i%3)*153,y=193+Math.floor(i/3)*79;const chosen=g.selected.includes(i);box(x,y,139,67,13,i===g.cursor?'#e2efbf':C.white,i===g.cursor?'#70962e':'#ced8bd');food([4,3,5,1,7,6][i],x+9,y+7,50,50);text((chosen?'✓ ':'')+s,x+88,y+35,18,chosen?'#849a65':C.ink,'center',600);});footer(['选原料','加入','撤回']);
+  for(let i=0;i<3;i++){const x=91+i*105;box(x,109,88,68,12,'#fffdf4','#b7c5a3');if(g.selected[i]!==undefined){ingredient(g.selected[i],x+23,110,42);text(INGREDIENTS[g.selected[i]],x+44,162,14,C.ink,'center',650);}else text('+',x+44,143,30,'#bec9aa','center');}
+  INGREDIENTS.forEach((s,i)=>{const x=21+(i%3)*153,y=193+Math.floor(i/3)*79;const chosen=g.selected.includes(i);box(x,y,139,67,13,i===g.cursor?'#e2efbf':C.white,i===g.cursor?'#70962e':'#ced8bd');ingredient(i,x+9,y+7,50);text((chosen?'✓ ':'')+s,x+88,y+35,18,chosen?'#849a65':C.ink,'center',600);});footer(['选原料','加入','撤回']);
  }else if(g.mode==='shake'){
-  status(g,'调饮小店 · 摇一摇');heading('SHAKE IT !','连续按黄键，摇出好心情。');
-  c.save();c.translate(240,205);c.rotate(Math.sin(g.modeTime*18)*.10*(g.modeTime<.3?1:0));sprite(5,-95,-91,190,170);c.restore();
-  box(58,298,364,23,12,'#d8e3c6');box(58,298,364*Math.max(.02,g.shakes/12),23,12,'#9cc34f');text(`${g.shakes} / 12`,240,310,15,C.ink,'center',650);text(`还剩 ${Math.ceil(g.remaining)} 秒`,240,346,17,C.muted,'center');footer(['摇一摇','用力摇！','重选']);
+  const recipe=RECIPES[g.order];status(g,'调饮小店 · '+recipe.action);heading(recipe.name,'连续按黄键'+recipe.action+'，限时 6 秒。');
+  c.save();c.translate(240,205);c.rotate(Math.sin(g.modeTime*18)*.10*(g.modeTime<.3?1:0));dish(g.order,-85,-85,170);c.restore();
+  box(58,298,364,23,12,'#d8e3c6');box(58,298,364*Math.max(.02,g.shakes/12),23,12,'#9cc34f');text(`${g.shakes} / 12`,240,310,15,C.ink,'center',650);text(`还剩 ${Math.ceil(g.remaining)} 秒`,240,346,17,C.muted,'center');footer([recipe.action,recipe.action,'重选']);
+ }else if(g.mode==='recipeFailed'){
+  const t=g.modeTime;status(g,'调饮小店 · 订单失败');heading('配料放错啦','这份'+RECIPES[g.order].name+'制作失败');
+  c.save();c.translate(240+Math.sin(t*35)*9*Math.exp(-t*4),208);c.rotate(-.15);c.globalAlpha=.65;dish(g.order,-69,-69,138);c.restore();
+  for(let i=0;i<5;i++){const f=(t*.72+i*.21)%1;c.save();c.globalAlpha=(1-f)*.5;c.fillStyle='#a49c95';c.beginPath();c.arc(210+i*14+8*Math.sin(f*5+i),171-38*f,5+8*f,0,7);c.fill();c.restore();}
+  box(284,226,42,42,21,'#a95d5c');text('×',305,247,32,'#fffaf0','center',700);
+  text('本单收益  0 金币',240,299,21,'#865749','center',650);
+  box(120,332,240,59,16,'#e1edc0','#91aa68');text('重新配料',240,362,20,C.ink,'center',700);
+  footer(['','重做这单','回订单']);
  }else if(g.mode==='result'){
-  status(g,'调饮小店 · 试喝时间');heading(g.stars===3?'超好喝！呱。':g.stars===2?'还不错，再接再厉。':'下次按配方试试。');sprite(5,145,101,190,155);
+  status(g,'调饮小店 · 成品');heading(g.stars===3?'做得好，呱！':g.stars===2?'味道不错。':'下次再熟练一点。');dish(g.order,164,109,152);
   text('★'.repeat(g.stars)+'☆'.repeat(3-g.stars),240,280,44,'#cb9c20','center');text(`出售可得 ${g.reward} 金币`,240,331,22,C.ink,'center',650);footer(['','确认出售','']);
  }else if(['shop','wardrobe','collection'].includes(g.mode)){
   shopView.draw(g);
@@ -139,11 +160,10 @@ export function createRenderer(canvas,assets){
     const y=192+i*31;text(s,49,y,17);bar(110,y-4,246,v,[C.lime,'#e3bd69',C.pink][i]);text(String(Math.round(v)),422,y,17,C.ink,'right');
   });
   box(24,279,432,145,15,'#e5edd3','#bdcba6');
-  text('完成任务 '+g.save.taskPoints+' 次',42,303,18,C.ink,'left',650);
-  text(level<3?'再做 '+(LEVEL_POINTS[level]-g.save.taskPoints)+' 个任务解锁 Lv.'+(level+1):'奖池已全部开放',438,303,14,'#61784c','right',600);
-  text('卖出一杯饮料，或在荷塘累计跳满四片荷叶，',42,338,15);
-  text('都算一个任务。荷塘每四跳可领 5 金币。',42,361,15);
-  text('已卖出 '+g.save.completed+' 杯饮料 · 配方 '+g.save.unlocked+' / 3',42,397,14,'#657954');
+  text('已获得图鉴',44,308,19,C.ink,'left',650);
+  text(g.save.collected.length+' / '+CATALOG.length,433,308,25,'#48623b','right',750);
+  text('在呱呱商店首次抽到一种物品，就收录一项。',44,350,16,'#637354');
+  text('已卖出 '+g.save.completed+' 单 · 配方 '+g.save.unlocked+' / '+RECIPES.length,44,393,15,'#657954');
   footer(['','回家','返回']);
  }else if(g.mode==='album'){
   status(g,'周末相册');if(g.album.length){const im=g.album[g.cursor%g.album.length];c.drawImage(im,68,68,344,344);text(`${g.cursor+1} / ${g.album.length} · 点击屏幕保存`,240,425,15,C.muted,'center');}else{sprite(3,155,100,170,160);text('把喜欢的瞬间留下来。',240,285,22,C.ink,'center');text('点蛙蛙的嘴，或按 P 拍照',240,325,17,C.muted,'center');}footer(['下一张','保存照片','回家']);

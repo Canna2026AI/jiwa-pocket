@@ -1,4 +1,5 @@
 export const CHARGE_SECONDS=1.15;
+export const ASCENT_SECONDS=2.9, SPLASH_SECONDS=1.15;
 const MIN_DISTANCE=38, EXTRA_DISTANCE=208;
 
 function padAfter(previous, index, seed) {
@@ -11,12 +12,12 @@ function padAfter(previous, index, seed) {
 export function newPond(seed=Math.random()){
  const current={x:0,y:265,radius:48};
  const next=padAfter(current,1,seed);
- return {seed,steps:0,phase:'ready',charge:0,elapsed:0,current,next,
+ return {seed,steps:0,phase:'ready',introTime:0,charge:0,elapsed:0,current,next,
   beyond:padAfter(next,2,seed),x:current.x,y:current.y,camera:current.x,previous:null,flight:null};
 }
 
 export function startCharge(p){
- if(p.phase==='failed')Object.assign(p,newPond());
+ if(p.phase==='failed'){Object.assign(p,newPond());return;}
  if(p.phase!=='ready')return;
  p.phase='charging';p.charge=0;
 }
@@ -37,11 +38,15 @@ export function releaseJump(p){
  p.phase='air';p.elapsed=0;
 }
 export function stepPond(p,dt){
+ p.introTime+=dt;
+ if(p.phase==='ascent'){
+  p.elapsed+=dt;if(p.elapsed>=ASCENT_SECONDS){p.phase='ready';p.elapsed=0;}return false;
+ }
  if(p.phase==='charging')p.charge=Math.min(1,p.charge+dt/CHARGE_SECONDS);
  p.camera+=(p.current.x-p.camera)*(1-Math.exp(-7*dt));
  if(p.phase==='splash'){
   p.elapsed+=dt;
-  if(p.elapsed>=.5)p.phase='failed';
+  if(p.elapsed>=SPLASH_SECONDS)p.phase='failed';
  }
  if(p.phase!=='air')return false;
  const f=p.flight;
@@ -53,7 +58,7 @@ export function stepPond(p,dt){
  if(Math.hypot((p.x-p.next.x)/(p.next.radius*.93),(p.y-p.next.y)/(p.next.radius*.93*.49))>1){
   p.phase='splash';return false;
  }
- p.steps++;p.previous=p.current;p.current=p.next;p.next=p.beyond;
- p.beyond=padAfter(p.next,p.steps+2,p.seed);p.phase='ready';
+ p.steps++;p.lastLanding=p.introTime;p.previous=p.current;p.current=p.next;p.next=p.beyond;
+ p.beyond=padAfter(p.next,p.steps+2,p.seed);p.phase=(p.steps===11||p.steps===21)?'ascent':'ready';
  return true;
 }

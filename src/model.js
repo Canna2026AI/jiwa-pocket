@@ -4,9 +4,9 @@ export {beginFeeding};
 import {CATALOG, DRAW_COST, MEALS, drawPool, getFeedMenu, itemById, shopLevel, wardrobeItems} from './shop-catalog.js';
 export {MEALS, CATALOG as GOODS} from './shop-catalog.js';
 export const SHAKE_SECONDS=6;
-export const RECIPES=[{name:'招牌珍珠奶茶',items:[0,1,2],reward:36},{name:'草莓牛乳',items:[1,3,4],reward:48},{name:'蜂蜜拿铁',items:[1,4,5],reward:60}];
-export const INGREDIENTS=['茶叶','牛奶','珍珠','草莓','蜂蜜','咖啡'];
-export const MENU=['出门逛逛','喂点好吃的','睡个好觉','呱呱商店','周末相册','蛙蛙档案','碰一碰'];
+export const RECIPES=[{name:'招牌珍珠奶茶',action:'摇匀',items:[0,1,2],reward:36},{name:'草莓小蛋糕',action:'打发',items:[1,3,5],reward:48},{name:'蜂蜜饼干',action:'揉面',items:[1,4,5],reward:60}];
+export const INGREDIENTS=['茶叶','牛奶','珍珠','草莓','蜂蜜','面粉'];
+export const MENU=['出门逛逛','喂点好吃的','睡个好觉','呱呱商店','周末相册','蛙蛙档案','碰一碰','跳一跳'];
 const clamp=(n,a,b)=>Math.max(a,Math.min(b,n));
 const num=(n,d,a,b)=>Number.isFinite(n)?clamp(n,a,b):d;
 const count = (value, fallback=0) => Math.floor(num(value, fallback, 0, Number.MAX_SAFE_INTEGER));
@@ -41,6 +41,8 @@ export function createGame(raw, options={}) {
   const qty=count(v.inventory?.[meal.id]);
   if (qty>0) inventory[meal.id]=qty;
  }
+ const known=new Set([...(Array.isArray(v.collected)?v.collected:[]),...owned,...Object.keys(inventory)]);
+ const collected=CATALOG.filter(item=>known.has(item.id)).map(item=>item.id);
  const now=options.now??Date.now();
  const completed=count(v.completed);
  const save={
@@ -48,7 +50,7 @@ export function createGame(raw, options={}) {
   hunger:num(v.hunger,72,0,100), happy:num(v.happy,86,0,100), unlocked:num(v.unlocked,1,1,3)|0,
   meetings:Object.fromEntries(Object.entries(v.meetings??{}).filter(([id,time])=>/^[a-f0-9-]{36}$/.test(id)&&Number.isFinite(time)&&time>now-3*86400000)),
   completed, taskPoints:count(v.taskPoints,completed), pondProgress:count(v.pondProgress)%4,
-  showcase:options.growth===undefined?v.showcase!==false:!options.growth, inventory, owned, wardrobe,
+  showcase:options.growth===undefined?v.showcase!==false:!options.growth, inventory, owned, wardrobe, collected,
   outfit:wardrobe.head==='headphones'?'headphones':'none', day:num(v.day,1,1,9999)|0,
   created:num(v.created,now,0,now), lastHungerAt:num(v.lastHungerAt,now,0,now), scene:v.scene==='night'?'night':'day'
  };
@@ -79,15 +81,24 @@ export function roomPose(g){
  if(g.mode==='home')return isHungry(g.save)?'hungry':'book';
  return null;
 }
-function finish(g){const r=RECIPES[g.order];const matches=r.items.filter(i=>g.selected.includes(i)).length;g.stars=matches===3&&g.shakes>=8?3:matches>=2&&g.shakes>=4?2:1;g.reward=Math.round(r.reward*[0,.35,.65,1][g.stars]);go(g,'result');}
+function prepareOrder(g){
+ g.selected=[];g.shakes=0;g.remaining=SHAKE_SECONDS;g.stars=0;g.reward=0;
+ go(g,'ingredients');
+}
+function finish(g){
+ const recipe=RECIPES[g.order];
+ g.stars=g.shakes>=8?3:g.shakes>=4?2:1;
+ g.reward=Math.round(recipe.reward*[0,.35,.65,1][g.stars]);go(g,'result');
+}
 export function drawCard(g, random=Math.random) {
  if (!g.powered || g.paused || g.mode!=='shop' || g.shopReceipt) return;
- if (g.save.coins<DRAW_COST) { say(g,'金币不足，完成饮品订单或跳四片荷叶可赚金币。'); return; }
+ if (g.save.coins<DRAW_COST) { say(g,'金币不足，卖出订单或跳上荷叶可赚金币。'); return; }
  const pool=drawPool(g.save);
  const item=pool[Math.floor(random()*pool.length)];
  g.save.coins-=DRAW_COST;
  if (item.kind==='food') g.save.inventory[item.id]=(g.save.inventory[item.id]??0)+1;
  else g.save.owned.push(item.id);
+ if(!g.save.collected.includes(item.id))g.save.collected.push(item.id);
  g.shopReceipt=item;
  g.modeTime=0;
  g.toastTime=0;
@@ -151,6 +162,7 @@ export function input(g,key){
   if(g.mode==='ingredients'&&g.selected.length){g.selected.pop();return;}
   if(['ingredients','orders','shop'].includes(g.mode)){go(g,'map');return;}
   if(g.mode==='shake'){const last=g.selected.pop();go(g,'ingredients',last??0);g.shakes=0;g.remaining=SHAKE_SECONDS;return;}
+  if(g.mode==='recipeFailed'){go(g,'orders',g.order);return;}
   if(g.mode==='result'){say(g,'先确认出售，再带金币回家。');return;}
   if(g.mode==='sleep'){wakeUp(g);return;}
   go(g,'home',1);return;
@@ -161,7 +173,7 @@ export function input(g,key){
  }
  if(g.mode==='menu'){
   if(key==='a')g.cursor=(g.cursor+1)%MENU.length;
-  if(key==='b')go(g,['map','feed','sleep','shop','album','stats','meeting'][g.cursor]);return;
+  if(key==='b')go(g,['map','feed','sleep','shop','album','stats','meeting','park'][g.cursor]);return;
  }
  if(g.mode==='map'){
   if(key==='a')g.cursor=(g.cursor+1)%4;
@@ -177,11 +189,14 @@ export function input(g,key){
  }
  if(g.mode==='orders'){
   if(key==='a')g.cursor=(g.cursor+1)%3;
-  if(key==='b'){if(g.cursor>=g.save.unlocked){say(g,'完成上一杯三星饮料后解锁。');return;}g.order=g.cursor;g.selected=[];g.shakes=0;g.remaining=SHAKE_SECONDS;go(g,'ingredients');}return;
+  if(key==='b'){if(g.cursor>=g.save.unlocked){say(g,'上一单获得三星后解锁。');return;}g.order=g.cursor;prepareOrder(g);}return;
  }
+ if(g.mode==='recipeFailed'){if(key==='b')prepareOrder(g);return;}
  if(g.mode==='ingredients'){
   if(key==='a')g.cursor=(g.cursor+1)%6;
-  if(key==='b'){if(g.selected.includes(g.cursor)){say(g,'这份已经放过啦。');return;}g.selected.push(g.cursor);if(g.selected.length===3){go(g,'shake');g.remaining=SHAKE_SECONDS;g.shakes=0;}}return;
+  if(key==='b'){if(g.selected.includes(g.cursor)){say(g,'这份已经放过啦。');return;}g.selected.push(g.cursor);
+   if(!RECIPES[g.order].items.includes(g.cursor)){g.reward=0;g.stars=0;go(g,'recipeFailed');return;}
+   if(g.selected.length===3){go(g,'shake');g.remaining=SHAKE_SECONDS;g.shakes=0;}}return;
  }
  if(g.mode==='shake'){
   if(key==='b'||key==='a'){g.shakes++;g.modeTime=0;if(g.shakes>=12)finish(g);}return;
@@ -235,7 +250,8 @@ export function tick(g,dt,now=Date.now()){
  if(g.mode==='park'&&stepPond(g.pond,dt)){
   g.jumps++;g.save.pondProgress=(g.save.pondProgress+1)%4;
   g.save.happy=clamp(g.save.happy+4,0,100);g.dirty=true;
-  if(g.save.pondProgress===0)awardTask(g,5,'跳满四片！');
+  g.save.coins++;
+  if(g.save.pondProgress===0)g.save.taskPoints++;
  }
  if(g.mode==='poisoned'&&g.antidotePhase==='drinking'&&g.modeTime>=ANTIDOTE_SECONDS){
   g.save.poisoned=false;g.dirty=true;g.antidotePhase='waiting';
