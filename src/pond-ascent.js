@@ -1,4 +1,3 @@
-import {ASCENT_SECONDS} from './pond.js';
 const unit=n=>Math.max(0,Math.min(1,n));
 function spectator(c,x,y,scale,lean,time){
  c.save();c.translate(x,y);c.scale(scale,scale);c.rotate(lean+.025*Math.sin(time*4+x));
@@ -8,7 +7,7 @@ function spectator(c,x,y,scale,lean,time){
 }
 export function drawAscent(c,p,hero,text){
  const t=p.elapsed,strong=p.steps===21;
- const fade=unit(t/.22)*unit((ASCENT_SECONDS-t)/.38);
+ const fade=unit(t/.22);
  c.save();c.beginPath();c.rect(0,34,480,404);c.clip();c.globalAlpha=fade;
  const sun=c.createRadialGradient(240,181,22,240,192,325);
  sun.addColorStop(0,'#fffdf1');sun.addColorStop(.50,'#fff0a5');sun.addColorStop(1,strong?'#f1c466':'#c3e6db');c.fillStyle=sun;c.fillRect(0,34,480,404);

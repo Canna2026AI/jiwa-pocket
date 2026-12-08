@@ -7,7 +7,7 @@ import {jumpRange} from '../src/pond.js';
 function land(g){
  const {min,max}=jumpRange(g.pond);
  input(g,'jumpDown');tick(g,(min+max)/2*1.15);input(g,'jumpUp');tick(g,1);
- if(g.pond.phase==='ascent')tick(g,3);
+ if(g.pond.phase==='ascent')input(g,'b');
  assert.equal(g.pond.phase,'ready');
 }
 

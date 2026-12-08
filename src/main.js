@@ -8,8 +8,8 @@ import {shopPoint} from './shop-view.js';
 import {feedControlAt} from './feeding-view.js';
 import {getFeedMenu,shopLevel} from './shop-catalog.js';
 import {walkPosition,foodFlight} from './movement.js';
-import {createGame,isHungry,input,tick,serialize,setScene,say,roomPose,requestSleep,beginFeeding,go,touchSickFrog,giveAntidote} from './model.js';
-import {createRenderer,W,H,doorFrog,antidoteCard} from './renderer.js';
+import {createGame,isHungry,input,tick,serialize,setScene,say,roomPose,requestSleep,beginFeeding,go} from './model.js';
+import {createRenderer,W,H,antidoteCard} from './renderer.js';
 import {createSoundtrack} from './audio.js';
 const canvas=document.querySelector('#game');
 const device=document.querySelector('#device');
@@ -47,7 +47,7 @@ let last=performance.now(),lastSaved=0;
 function beep(key){soundtrack.beep(key);}
 function persist(){try{localStorage.setItem(storageKey,serialize(g));g.dirty=false;}catch{}}
 function syncPondSound(){soundtrack.pond(g.powered&&!g.paused&&!document.hidden?g.pond:null);}
-function render(){canvas.classList.toggle('card-swipe',g.mode==='menu'&&!g.boot);adoption.sync();soundtrack.setCinematic(!!g.boot);renderer.draw(g);soundtrack.setActive(g.powered&&!g.paused&&!document.hidden);syncPondSound();document.querySelector('#power').classList.toggle('off',!g.powered);document.querySelector('#power').setAttribute('aria-label',g.powered?'关机':'开机');document.querySelector('#day').textContent=String(g.save.day).padStart(2,'0');document.querySelector('#touch-sick-frog').hidden=!(g.mode==='poisoned'&&g.antidotePhase==='waiting'&&g.powered&&!g.paused);document.querySelectorAll('#model-photo,#capture,#snapshot,#screen-photo').forEach(b=>{b.disabled=!!g.meet;});document.querySelectorAll('[data-readopt]').forEach(b=>{b.disabled=!!g.meet||g.paused;});document.querySelectorAll('[data-rest]').forEach(b=>{b.disabled=!!g.boot||!g.powered||g.paused||g.mode==='poisoned'||g.mode==='meeting';b.disabled||=g.mode==='waking';b.textContent=g.mode==='waking'?'天亮中':g.mode==='sleep'?'确认起床':isHungry(g.save)?'喂食':'睡觉';});document.querySelectorAll('[data-scene]').forEach(b=>{b.disabled=!!g.boot||!!g.save.restPhase||g.mode==='meeting';const active=b.dataset.scene===g.save.scene;b.classList.toggle('active',active);b.setAttribute('aria-pressed',String(active));});}
+function render(){canvas.classList.toggle('card-swipe',g.mode==='menu'&&!g.boot);adoption.sync();soundtrack.setCinematic(!!g.boot);renderer.draw(g);soundtrack.setActive(g.powered&&!g.paused&&!document.hidden);syncPondSound();document.querySelector('#power').classList.toggle('off',!g.powered);document.querySelector('#power').setAttribute('aria-label',g.powered?'关机':'开机');document.querySelector('#day').textContent=String(g.save.day).padStart(2,'0');document.querySelectorAll('#model-photo,#capture,#snapshot,#screen-photo').forEach(b=>{b.disabled=!!g.meet;});document.querySelectorAll('[data-readopt]').forEach(b=>{b.disabled=!!g.meet||g.paused;});document.querySelectorAll('[data-rest]').forEach(b=>{b.disabled=!!g.boot||!g.powered||g.paused||g.mode==='poisoned'||g.mode==='meeting';b.disabled||=g.mode==='waking';b.textContent=g.mode==='waking'?'天亮中':g.mode==='sleep'?'确认起床':isHungry(g.save)?'喂食':'睡觉';});document.querySelectorAll('[data-scene]').forEach(b=>{b.disabled=!!g.boot||!!g.save.restPhase||g.mode==='meeting';const active=b.dataset.scene===g.save.scene;b.classList.toggle('active',active);b.setAttribute('aria-pressed',String(active));});}
 function press(key){const prev=g.mode;
  if(key==='power'){
   cancelHold();input(g,key);if(g.powered&&!g.boot)adoption.begin('power',true);
@@ -125,7 +125,6 @@ for(const b of document.querySelectorAll('[data-scene]'))b.addEventListener('cli
 for(const button of document.querySelectorAll('[data-rest]'))button.addEventListener('click',()=>{
  if(g.mode==='sleep')press('b');else{requestSleep(g);persist();render();}
 });
-document.querySelector('#touch-sick-frog').addEventListener('click',()=>{touchSickFrog(g);render();});
 function capture(){if(!g.powered||g.paused||g.boot||g.meet)return;say(g,'');render();const data=canvas.toDataURL('image/png');const im=new Image();im.src=data;im.onload=()=>{g.album.unshift(im);g.album=g.album.slice(0,12);say(g,'拍好啦！已放入周末相册。');render();};showPhoto(data);}
 function photoSource(image){return image.src||image.toDataURL('image/png');}
 function showPhoto(src){document.querySelector('#photo-preview').src=src;document.querySelector('#download-photo').href=src;dialog('#photo-dialog');}
@@ -138,10 +137,9 @@ function handleGamePoint(x,y){
   const key=menuPoint(x,y);if(key)press(key);return;
  }
  if(g.mode==='poisoned'&&y<438){
-  if(x>=doorFrog.x&&x<=doorFrog.x+doorFrog.size&&y>=doorFrog.y&&y<=doorFrog.y+doorFrog.size)touchSickFrog(g);
   const card=antidoteCard;
-  if(x>=card.x&&x<=card.x+card.w&&y>=card.y&&y<=card.y+card.h)giveAntidote(g);
-  render();return;
+  if(g.antidotePhase==='ready'&&x>=card.x&&x<=card.x+card.w&&y>=card.y&&y<=card.y+card.h)press('b');
+  return;
  }
  if(y>=438){const index=Math.min(2,Math.floor(x/160));if(g.mode==='home'){g.cursor=index;press('b');}else press(['a','b','c'][index]);}
  else if(['shop','wardrobe','collection'].includes(g.mode)){

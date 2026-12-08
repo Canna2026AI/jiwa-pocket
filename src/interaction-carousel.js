@@ -1,11 +1,7 @@
-import {MENU,isHungry} from './model.js';
+import {MENU,MENU_MODES,isHungry} from './model.js';
+import {drawMenuIcon} from './menu-icons.js';
 
 const width=328,step=350,top=98,height=238;
-const descriptions=[
- '去小镇看看店铺和荷塘','挑一样好吃的喂给吉蛙','躺在枕头上恢复精力',
- '抽一份周末福袋','翻看这次拍下的照片','看看吉蛙的状态和图鉴',
- '跳上荷叶赚金币','给吉蛙换一套装扮','取出做好的饮料和点心',
-];
 const indexOf=n=>(n%MENU.length+MENU.length)%MENU.length;
 export function menuPoint(x,y){
  if(y<top||y>top+height)return null;
@@ -25,8 +21,10 @@ export function drawInteractionCarousel(g,{c,box,text,status,footer}){
   box(-width/2,5-height/2,width,height,24,'#d5dec1');
   box(-width/2,-height/2,width,height,24,'#fcfbea','#a7bc89');
   box(-width/2+8,8-height/2,width-16,height-16,18,null,'#e1e7cf');
-  text(hungry?'找点吃的':MENU[index],0,-12,42,'#354a2c','center',750);
-  text(hungry?'吉蛙饿了，去喂它吧':descriptions[index],0,38,17,'#667651','center',500);
+  c.save();c.translate(0,-25);
+  drawMenuIcon(c,hungry?'feed':MENU_MODES[index]);
+  c.restore();
+  text(hungry?'找吃的':MENU[index],0,58,33,'#354a2c','center',750);
   c.restore();
  }
  c.restore();

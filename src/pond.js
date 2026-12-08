@@ -17,6 +17,7 @@ export function newPond(seed=Math.random()){
 }
 
 export function startCharge(p){
+ if(p.phase==='ascent'){p.phase='ready';p.elapsed=0;return;}
  if(p.phase==='failed'){Object.assign(p,newPond());return;}
  if(p.phase!=='ready')return;
  p.phase='charging';p.charge=0;
@@ -40,7 +41,7 @@ export function releaseJump(p){
 export function stepPond(p,dt){
  p.introTime+=dt;
  if(p.phase==='ascent'){
-  p.elapsed+=dt;if(p.elapsed>=ASCENT_SECONDS){p.phase='ready';p.elapsed=0;}return false;
+  p.elapsed=Math.min(ASCENT_SECONDS,p.elapsed+dt);return false;
  }
  if(p.phase==='charging')p.charge=Math.min(1,p.charge+dt/CHARGE_SECONDS);
  p.camera+=(p.current.x-p.camera)*(1-Math.exp(-7*dt));

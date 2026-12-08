@@ -6,12 +6,18 @@ function cafe(g){press(g,'b','b','b');tick(g,1.3);input(g,'b');}
 function mix(g){cafe(g);press(g,'b','a','b','a','b');for(let i=0;i<6;i++){input(g,'b');tick(g,.12);}}
 test('three buttons navigate home menu map and drinks',()=>{const g=createGame();cafe(g);assert.equal(g.mode,'ingredients');assert.equal(g.selected.length,0);});
 test('a correct drink is scored, unlocks next order and pays once',()=>{const g=createGame();mix(g);assert.equal(g.mode,'result');assert.equal(g.stars,3);const coins=g.save.coins;input(g,'a');assert.equal(g.save.coins,coins+36);assert.equal(g.save.unlocked,2);input(g,'b');assert.equal(g.save.coins,coins+36);});
-test('a wrong ingredient fails immediately and restarts this order without earnings or progress',()=>{
- const g=createGame();cafe(g);press(g,'b','a','a','a','b');
- assert.equal(g.mode,'recipeFailed');assert.equal(g.reward,0);assert.equal(g.stars,0);
- tick(g,10);assert.equal(g.save.coins,80);assert.equal(g.save.completed,0);assert.equal(g.save.taskPoints,0);
+test('a wrong recipe only fails on the sixth press and can be retried without earnings',()=>{
+ const g=createGame();cafe(g);press(g,'a','a','a','b');
+ assert.equal(g.mode,'ingredients');assert.deepEqual(g.selected,[3]);assert.equal(g.toastTime,0);
+ press(g,'a','b','a','b');assert.equal(g.mode,'shake');assert.deepEqual(g.selected,[3,4,5]);
+ for(let i=0;i<5;i++)input(g,'b');
+ tick(g,60);assert.equal(g.mode,'shake');assert.equal(g.shakes,5);
+ input(g,'b');assert.equal(g.mode,'recipeFailed');assert.equal(g.reward,0);assert.equal(g.stars,0);
+ assert.equal(g.save.coins,80);assert.equal(g.save.completed,0);assert.equal(g.save.taskPoints,0);
+ assert.equal(g.save.pendingDish,null);assert.equal(g.save.unlocked,1);
  input(g,'b');assert.equal(g.mode,'ingredients');assert.deepEqual(g.selected,[]);assert.equal(g.shakes,0);
- assert.equal(g.save.unlocked,1);assert.equal(g.order,0);
+ press(g,'b','a','b','a','b');for(let i=0;i<6;i++)input(g,'b');
+ assert.equal(g.mode,'result');assert.equal(g.reward,36);
 });
 test('ingredients cannot repeat and back removes last ingredient',()=>{const g=createGame();cafe(g);press(g,'b','b');assert.equal(g.selected.length,1);input(g,'c');assert.equal(g.selected.length,0);});
 test('orders wait for button presses while powered off or idle',()=>{const g=createGame();cafe(g);press(g,'b','a','b','a','b');input(g,'power');tick(g,50);assert.equal(g.mode,'shake');assert.equal(g.shakes,0);input(g,'power');tick(g,13);assert.equal(g.mode,'shake');press(g,'b','b','b','b','b','b');assert.equal(g.mode,'result');});
@@ -111,7 +117,7 @@ test('only a completed mushroom meal triggers the reaction at the door',async()=
   if(MEALS[i].poisonous){
    assert.equal(roomPose(g),'door');assert.equal(g.save.hunger,72);assert.equal(g.feedPhase,'idle');
    setScene(g,'night');requestSleep(g);assert.equal(roomPose(g),'door');
-   tick(g,60);press(g,'a','b','c');assert.equal(roomPose(g),'door');assert.equal(g.antidotePhase,'waiting');
+   tick(g,60);press(g,'a','c');assert.equal(roomPose(g),'door');assert.equal(g.antidotePhase,'waiting');
   }else{assert.equal(g.save.hunger,Math.min(100,72+(MEALS[i].hunger??18)));input(g,'c');assert.equal(roomPose(g),'book');}
  }
 });
@@ -121,13 +127,13 @@ test('canceling a mushroom meal before swallowing leaves the frog healthy',async
  assert.equal(roomPose(g),'book');assert.equal(g.save.hunger,72);
 });
 
-test('the frog stays ill until touched and given an antidote, including across reloads',async()=>{
- const {roomPose,touchSickFrog,giveAntidote}=await import('../src/model.js');
+test('the frog needs separate confirmations to reveal and administer the antidote, including across reloads',async()=>{
+ const {roomPose}=await import('../src/model.js');
  const g=createGame();press(g,'a','a','b','a','a','a','b');tick(g,4);
  const restored=createGame(serialize(g));assert.equal(roomPose(restored),'door');
- giveAntidote(restored);tick(restored,60);assert.equal(restored.antidotePhase,'waiting');
- touchSickFrog(restored);tick(restored,60);assert.equal(restored.antidotePhase,'ready');assert.equal(restored.save.poisoned,true);
- input(restored,'c');assert.equal(roomPose(restored),'door');giveAntidote(restored);tick(restored,.8);
+ press(restored,'a','c');tick(restored,60);assert.equal(restored.antidotePhase,'waiting');
+ input(restored,'b');tick(restored,60);assert.equal(restored.antidotePhase,'ready');assert.equal(restored.save.poisoned,true);
+ input(restored,'c');assert.equal(roomPose(restored),'door');input(restored,'b');tick(restored,.8);input(restored,'b');
  input(restored,'power');tick(restored,60);assert.equal(restored.antidotePhase,'drinking');
  assert.equal(createGame(serialize(restored)).save.poisoned,true);
  input(restored,'power');tick(restored,.9);assert.equal(roomPose(restored),'book');

@@ -43,7 +43,10 @@ test('short and overlong jumps fall in; restarts reset distance but keep all pri
   const r=jumpRange(g.pond);takeoff((r.min+r.max)/2);
   const special=[11,21].includes(g.pond.steps);
   assert.equal(g.pond.phase,special?'ascent':'ready');
-  if(special){const coins=g.save.coins;input(g,'jumpDown');tick(g,3);assert.equal(g.pond.phase,'ready');assert.equal(g.save.coins,coins);}
+  if(special){
+   const coins=g.save.coins;tick(g,60);input(g,'jumpUp');assert.equal(g.pond.phase,'ascent');
+   input(g,'jumpDown');input(g,'jumpUp');assert.equal(g.pond.phase,'ready');assert.equal(g.save.coins,coins);
+  }
  }
  for(let i=1;i<=23;i++){land();assert.equal(g.pond.steps,i);assert.equal(g.save.coins,80+i);}
  assert.equal(g.save.coins,103);assert.equal(g.save.pondProgress,3);
@@ -54,6 +57,15 @@ test('short and overlong jumps fall in; restarts reset distance but keep all pri
   assert.equal(g.pond.phase,'ready');assert.equal(g.save.coins,103);
  }
  land();assert.equal(g.save.coins,104);assert.equal(g.save.taskPoints,6);
+});
+
+test('blue returns to the central square during the splash and after a failed jump',()=>{
+ for(const wait of [0,2]){
+  const g=createGame();g.townNode='park';go(g,'park');
+  input(g,'jumpDown');input(g,'jumpUp');tick(g,1);tick(g,wait);
+  assert.equal(g.pond.phase,wait?'failed':'splash');
+  input(g,'c');assert.equal(g.mode,'map');assert.equal(g.townNode,'square');assert.equal(g.pond,null);
+ }
 });
 
 test('two daytime reminders survive reload and feeding; zero at night waits for daytime',()=>{

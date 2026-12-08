@@ -9,7 +9,7 @@ export const MAKE_PRESSES=6;
 export const DAWN_SECONDS=2.6;
 export const RECIPES=[{name:'招牌珍珠奶茶',action:'摇匀',items:[0,1,2],reward:36},{name:'草莓小蛋糕',action:'打发',items:[1,3,5],reward:48},{name:'蜂蜜饼干',action:'揉面',items:[1,4,5],reward:60}];
 export const INGREDIENTS=['茶叶','牛奶','珍珠','草莓','蜂蜜','面粉'];
-export const MENU=['出门逛逛','喂点好吃的','睡个好觉','呱呱商店','周末相册','蛙蛙档案','跳一跳','衣柜','成品仓库'];
+export const MENU=['出门','喂食','睡觉','商店','相册','档案','跳一跳','衣柜','仓库'];
 export const MENU_MODES=['map','feed','sleep','shop','album','stats','park','wardrobe','warehouse'];
 const clamp=(n,a,b)=>Math.max(a,Math.min(b,n));
 const num=(n,d,a,b)=>Number.isFinite(n)?clamp(n,a,b):d;
@@ -100,6 +100,9 @@ function prepareOrder(g){
 }
 function finish(g){
  const recipe=RECIPES[g.order];
+ if(!recipe.items.every(item=>g.selected.includes(item))){
+  g.stars=0;g.reward=0;go(g,'recipeFailed');return;
+ }
  g.stars=3;g.reward=recipe.reward;g.save.pendingDish=g.order;g.dirty=true;go(g,'result');
 }
 export function drawCard(g, random=Math.random) {
@@ -144,14 +147,6 @@ function awardTask(g, coins, title) {
  say(g,title+(coins?' +'+coins+' 金币':'')+(level>previous?' · 商店升到 Lv.'+level:''));
 }
 
-export function touchSickFrog(g){
- if(!g.powered||g.paused||g.mode!=='poisoned'||g.antidotePhase!=='waiting')return;
- g.antidotePhase='ready';g.toastTime=0;
-}
-export function giveAntidote(g){
- if(!g.powered||g.paused||g.mode!=='poisoned'||g.antidotePhase!=='ready')return;
- g.antidotePhase='drinking';g.modeTime=0;g.toastTime=0;
-}
 export const ANTIDOTE_SECONDS=1.6;
 export function input(g,key){
  if(key==='power'){cancelCharge(g.pond);g.powered=!g.powered;return;}
@@ -159,8 +154,12 @@ export function input(g,key){
  if(!g.powered||g.paused)return;
  if(key==='capture'){say(g,'这一刻，收进周末相册。');return;}
  if(g.mode==='poisoned'){
-  if(key==='b'&&g.antidotePhase==='ready')giveAntidote(g);
-  else if(g.antidotePhase==='waiting')say(g,'先点一下趴在门上的吉蛙。');
+  if(key!=='b')return;
+  if(g.antidotePhase==='waiting'){
+   g.antidotePhase='ready';
+  }else if(g.antidotePhase==='ready'){
+   g.antidotePhase='drinking';g.modeTime=0;
+  }
   return;
  }
  if(g.mode==='waking')return;
@@ -172,6 +171,9 @@ export function input(g,key){
   return;
  }
  if(key==='c'){
+  if(g.mode==='park'&&['splash','failed'].includes(g.pond.phase)){
+   g.townNode='square';go(g,'map');return;
+  }
   if(g.mode==='wardrobe'){go(g,g.wardrobeFrom,g.wardrobeFrom==='menu'?7:1);return;}
   if(g.mode==='warehouse'){go(g,'menu',8);return;}
   if(g.mode==='collection'){go(g,'shop',2);return;}
@@ -213,7 +215,6 @@ export function input(g,key){
  if(g.mode==='ingredients'){
   if(key==='a')g.cursor=(g.cursor+1)%6;
   if(key==='b'){if(g.selected.includes(g.cursor)){say(g,'这份已经放过啦。');return;}g.selected.push(g.cursor);
-   if(!RECIPES[g.order].items.includes(g.cursor)){g.reward=0;g.stars=0;go(g,'recipeFailed');return;}
    if(g.selected.length===3){go(g,'shake');g.shakes=0;}}return;
  }
  if(g.mode==='shake'){

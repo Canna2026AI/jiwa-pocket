@@ -11,7 +11,7 @@ import {drawFeeding} from './feeding-view.js';
 import {MAKE_PRESSES,RECIPES,INGREDIENTS,MEALS,roomPose,DAWN_SECONDS,ANTIDOTE_SECONDS} from './model.js';
 export const W=480,H=480;
 const C={ink:'#172218',muted:'#7b8a67',pale:'#eef3dc',green:'#d7eaa5',lime:'#a8d650',pink:'#f1a8bb',white:'#fbfcf4',line:'#b9caa0'};
-export const doorFrog={x:382,y:235,size:96};
+const doorFrog={x:382,y:235,size:96};
 export const antidoteCard={x:145,y:350,w:190,h:66};
 const scenes={day:'周末白天',night:'周末凌晨'};
 export function createRenderer(canvas,assets){
@@ -105,7 +105,7 @@ export function createRenderer(canvas,assets){
   drawMeeting(g,{c,box,text,status,footer});
  }else if(['map','travel','park'].includes(g.mode)){
   location(g);status(g,g.mode==='park'?'荷塘挑战':g.mode==='travel'?'出发啦 · 一起走走':'呱呱小镇');
-  footer(g.mode==='park'?['回小镇',g.pond.phase==='failed'?'再闯一次':g.pond.phase==='ascent'?'出神中':'蓄力跳','回家']:g.mode==='travel'?['','走路中…','回家']:['选地点','去这里','回家']);
+  footer(g.mode==='park'?['回小镇',g.pond.phase==='failed'?'再闯一次':g.pond.phase==='ascent'?'点按继续':'蓄力跳',['splash','failed'].includes(g.pond.phase)?'回广场':'回家']:g.mode==='travel'?['','走路中…','回家']:['选地点','去这里','回家']);
  }else if(g.mode==='orders'){
   environment(assets.world,2);box(10,43,460,377,20,'#f4f8e9ed');status(g,'调饮小店');heading('今日订单','依配方制作，三星解锁下一单。');
   RECIPES.forEach((r,i)=>{const y=120+i*77,locked=i>=g.save.unlocked;box(23,y,434,67,14,i===g.cursor?'#dfedbb':C.white,i===g.cursor?'#7b9b42':C.line);dish(i,35,y+4,60);text(`0${i+1}`,106,y+21,13,C.muted);text(r.name,106,y+44,21,locked?'#99a38b':C.ink);text(locked?'未解锁':`${r.reward} 金币`,431,y+35,17,locked?'#9da790':C.ink,'right');});footer(['选订单','接单','小镇']);
@@ -173,13 +173,11 @@ export function createRenderer(canvas,assets){
  }else if(g.mode==='poisoned'){
   room(g);status(g,'毒蘑菇 · 吉蛙中毒了');
   if(g.antidotePhase==='waiting'){
-   box(175,185,195,43,18,'#fffaf2ef','#b5bb9b');
-   text('点一下门上的吉蛙 ↘',272,207,16,C.ink,'center',600);
-   footer(['','找吉蛙','']);
+   footer(['','取解药','']);
   }else if(g.antidotePhase==='ready'){
    const {x,y,w,h}=antidoteCard;box(x,y,w,h,17,'#f3ffdb','#71954e');
    c.drawImage(assets.antidote,x+15,y+6,54,54);text('喂解药',x+122,y+34,20,C.ink,'center',650);
-   footer(['','喂解药','']);
+   footer(['','确认解毒','']);
   }else{
    const t=Math.min(1,g.modeTime/ANTIDOTE_SECONDS),reach=Math.min(1,t/.48);
    const x=220+188*reach,y=373-106*reach-35*Math.sin(reach*Math.PI);
