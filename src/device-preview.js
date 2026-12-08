@@ -11,7 +11,7 @@ function label(text,w,h,color='#304719',size=48){
  const c=document.createElement('canvas');c.width=1024;c.height=256;const x=c.getContext('2d');x.fillStyle=color;x.font=`600 ${size}px "PingFang SC",sans-serif`;x.textAlign='center';x.textBaseline='middle';x.fillText(text,512,128);
  const t=new THREE.CanvasTexture(c);t.colorSpace=THREE.SRGBColorSpace;const m=new THREE.Mesh(new THREE.PlaneGeometry(w,h),new THREE.MeshBasicMaterial({map:t,transparent:true,depthWrite:false}));return m;
 }
-export function createDevicePreview({container,gameCanvas,artwork,onKey,onHold,onRelease,onScreen,onPhoto,powered,paused,bindScreen}){
+export function createDevicePreview({container,gameCanvas,artwork,onKey,onHold,onRelease,onScreen,onPhoto,muted,onViewSide,powered,paused,bindScreen}){
  const scene=new THREE.Scene();scene.background=new THREE.Color('#f4f3ee');
  const renderer=new THREE.WebGLRenderer({antialias:true,alpha:false});renderer.setPixelRatio(Math.min(devicePixelRatio,2));renderer.outputColorSpace=THREE.SRGBColorSpace;renderer.toneMapping=THREE.ACESFilmicToneMapping;renderer.toneMappingExposure=.95;renderer.shadowMap.enabled=true;renderer.shadowMap.type=THREE.PCFSoftShadowMap;renderer.shadowMap.autoUpdate=false;renderer.shadowMap.needsUpdate=true;
  renderer.domElement.setAttribute('aria-label','可旋转的吉蛙三维模型，拖动旋转，滚轮或双指缩放');renderer.domElement.setAttribute('role','img');container.append(renderer.domElement);
@@ -33,6 +33,20 @@ export function createDevicePreview({container,gameCanvas,artwork,onKey,onHold,o
  for(const x of [-.89,.89])for(const y of [-1.18,.52]){const screw=mesh(new THREE.CylinderGeometry(.037,.037,.018,16),screwMat);screw.rotation.x=Math.PI/2;screw.position.set(x,y,-.54);}
  const backBrand=label('JIWA POCKET',1.7,.33,'#456c24',62);backBrand.rotation.y=Math.PI;backBrand.position.set(0,-.02,-.547);toy.add(backBrand);
  const backNote=label('呱，慢慢来。',1.24,.31,'#456c24',55);backNote.rotation.y=Math.PI;backNote.position.set(0,-.43,-.547);toy.add(backNote);
+ // Mount the optic above the speaker grille. Its local +Z points out of the back.
+ const optic=new THREE.Group();optic.position.set(0,1.29,-.462);optic.rotation.y=Math.PI;toy.add(optic);
+ function lensRing(radius,thickness,height,material){
+  const part=mesh(new THREE.CylinderGeometry(radius,radius,thickness,56),material,optic);
+  part.rotation.x=Math.PI/2;part.position.z=height;return part;
+ }
+ lensRing(.215,.095,0,darkGreen);
+ const collar=new THREE.MeshStandardMaterial({color:0x343b33,metalness:.45,roughness:.32});
+ lensRing(.181,.044,.051,collar);
+ lensRing(.147,.018,.079,black);
+ const lensGlass=new THREE.MeshPhysicalMaterial({color:0x172b3f,roughness:.14,metalness:.32,clearcoat:1});
+ const lens=mesh(new THREE.SphereGeometry(.119,40,18),lensGlass,optic);lens.scale.z=.25;lens.position.z=.086;
+ const glint=mesh(new THREE.SphereGeometry(.018,16,10),new THREE.MeshBasicMaterial({color:0x9fcbdf}),optic);
+ glint.scale.set(1,.55,.23);glint.position.set(-.043,.047,.112);
  const loop=mesh(new THREE.TorusGeometry(.105,.036,12,32),darkGreen);loop.position.set(.05,1.83,-.19);
  const glassWidth=glass.w;
  const bezel=mesh(solid(roundedShape(glassWidth+.15,glassWidth+.15,.145),.042,.02),black);
@@ -46,10 +60,26 @@ export function createDevicePreview({container,gameCanvas,artwork,onKey,onHold,o
  const powerBase=mesh(solid(roundedShape(.29,.55,.08),.04,.015),darkGreen,powerGroup);
  const powerSwitch=mesh(solid(roundedShape(.18,.24,.05),.04,.012),green,powerGroup);powerSwitch.position.set(0,.07,.045);
  const pLabel=label('⏻',.23,.23,'#2b4415',100);pLabel.position.set(0,.065,.083);powerGroup.add(pLabel);
+ // A separate pushbutton below the power switch on the right flank.
+ const muteGroup=new THREE.Group();muteGroup.position.copy(artworkPoint(622,487,.015));muteGroup.rotation.y=Math.PI/2;
+ muteGroup.userData.action='mute';toy.add(muteGroup);
+ mesh(solid(roundedShape(.36,.39,.12),.055,.012),darkGreen,muteGroup);
+ const muteKey=mesh(solid(roundedShape(.285,.32,.09),.052,.016),new THREE.MeshStandardMaterial({color:0xc5d875,roughness:.48}),muteGroup);
+ const ink=new THREE.MeshBasicMaterial({color:0x324922});
+ const speaker=new THREE.Shape();speaker.moveTo(-.094,-.031);speaker.lineTo(-.055,-.031);speaker.lineTo(-.006,-.072);
+ speaker.lineTo(-.006,.072);speaker.lineTo(-.055,.031);speaker.lineTo(-.094,.031);speaker.closePath();
+ const glyph=mesh(new THREE.ShapeGeometry(speaker),ink,muteKey);glyph.position.z=.045;
+ const arc=mesh(new THREE.TorusGeometry(.058,.009,8,24,Math.PI*.76),ink,glyph);
+ arc.position.x=.003;arc.rotation.z=-Math.PI*.38;
+ const slash=mesh(new THREE.BoxGeometry(.013,.114,.008),ink,glyph);slash.position.x=.053;slash.rotation.z=-.55;
  const floor=new THREE.Mesh(new THREE.PlaneGeometry(100,100),new THREE.ShadowMaterial({color:0x394b26,opacity:.1}));floor.rotation.x=-Math.PI/2;floor.position.y=-2.07;floor.receiveShadow=true;scene.add(floor);
  let active=false,baseDistance=9,last=performance.now(),hadSize=false,dirty=true,lastTexture=0,lastPowered=null,lastPaused=null;let targetDirection=new THREE.Vector3(.22,.085,1).normalize();
  function resize(){const w=container.clientWidth,h=container.clientHeight;if(w<2||h<2)return;renderer.setSize(w,h,false);camera.aspect=w/h;camera.updateProjectionMatrix();baseDistance=Math.max(4.7/(2*Math.tan(THREE.MathUtils.degToRad(17))),3.9/(2*Math.tan(THREE.MathUtils.degToRad(17))*camera.aspect))*1.1;controls.minDistance=baseDistance*.65;controls.maxDistance=baseDistance*1.8;if(!hadSize){camera.position.copy(targetDirection).multiplyScalar(baseDistance).add(controls.target);hadSize=true;}else{const dir=camera.position.clone().sub(controls.target).normalize();camera.position.copy(dir.multiplyScalar(Math.max(controls.minDistance,Math.min(baseDistance,controls.maxDistance)))).add(controls.target);}controls.update();}
- controls.addEventListener('change',()=>{dirty=true;});
+ let rearView=false;
+ controls.addEventListener('change',()=>{
+  dirty=true;const rear=Math.cos(controls.getAzimuthalAngle())<0;
+  if(rear!==rearView){rearView=rear;onViewSide(rear);}
+ });
  const observer=new ResizeObserver(()=>{resize();dirty=true;});observer.observe(container);
  const raycaster=new THREE.Raycaster(),pointer=new THREE.Vector2(),starts=new Map();let multi=false;
  function setRay(x,y){const r=renderer.domElement.getBoundingClientRect();pointer.set((x-r.left)/r.width*2-1,-(y-r.top)/r.height*2+1);camera.updateMatrixWorld();raycaster.setFromCamera(pointer,camera);}
@@ -89,11 +119,21 @@ export function createDevicePreview({container,gameCanvas,artwork,onKey,onHold,o
    const needsTexture=on!==lastPowered||pause!==lastPaused||(on&&!pause&&now-lastTexture>1000/30);
    if(needsTexture){texture.needsUpdate=true;lastTexture=now;lastPowered=on;lastPaused=pause;}
    buttons.forEach((button,i)=>{const z=button.userData.restZ-(document.querySelector('#key-'+['a','b','c'][i]).classList.contains('pressed') ? .042 : 0);if(button.position.z!==z){button.position.z=z;dirty=true;renderer.shadowMap.needsUpdate=true;}});
+   const quiet=muted(),depth=quiet ? .042 : .069;
+   if(muteKey.position.z!==depth){
+    muteKey.position.z=depth;arc.visible=!quiet;slash.visible=quiet;dirty=true;
+   }
    const powerY=on ? .07 : -.07;if(powerSwitch.position.y!==powerY){powerSwitch.position.y=powerY;dirty=true;renderer.shadowMap.needsUpdate=true;}
    if(changed||needsTexture||dirty){renderer.render(scene,camera);dirty=false;}
   }
   requestAnimationFrame(frame);
  }
  requestAnimationFrame(frame);
- return {touchesToy(x,y){return active&&Boolean(hitAt(x,y));},setActive(v){active=v;controls.enabled=v;if(v){resize();dirty=true;lastPowered=null;renderer.render(scene,camera);}},front(){controls.autoRotate=false;const damp=controls.enableDamping;controls.enableDamping=false;controls.update();camera.position.set(0,.03,baseDistance);controls.target.set(0,.03,0);controls.update();controls.enableDamping=damp;camera.updateMatrixWorld();if(active)renderer.render(scene,camera);},auto(){controls.autoRotate=!controls.autoRotate;return controls.autoRotate;},getState(){camera.updateMatrixWorld();return {active,autoRotate:controls.autoRotate,azimuth:Number(controls.getAzimuthalAngle().toFixed(3)),polar:Number(controls.getPolarAngle().toFixed(3)),distance:Number(camera.position.distanceTo(controls.target).toFixed(3)),webgl:true,buttons:buttons.map(button=>{const point=button.getWorldPosition(new THREE.Vector3()).project(camera),bounds=renderer.domElement.getBoundingClientRect();return {key:button.userData.action,x:Number((bounds.left+(point.x+1)*bounds.width/2).toFixed(2)),y:Number((bounds.top+(1-point.y)*bounds.height/2).toFixed(2))};})};}};
+ function projected(object){
+  const point=object.getWorldPosition(new THREE.Vector3()).project(camera);
+  const bounds=renderer.domElement.getBoundingClientRect();
+  return {x:Number((bounds.left+(point.x+1)*bounds.width/2).toFixed(2)),
+   y:Number((bounds.top+(1-point.y)*bounds.height/2).toFixed(2))};
+ }
+ return {touchesToy(x,y){return active&&Boolean(hitAt(x,y));},setActive(v){active=v;controls.enabled=v;if(v){resize();dirty=true;lastPowered=null;renderer.render(scene,camera);}},turnOver(){const towardRear=!rearView;controls.autoRotate=false;const damp=controls.enableDamping;controls.enableDamping=false;controls.update();camera.position.set(towardRear ? .48 : 0,towardRear ? .10 : 0,towardRear ? -1 : 1).normalize().multiplyScalar(baseDistance).add(controls.target);controls.target.set(0,.03,0);controls.update();controls.enableDamping=damp;camera.updateMatrixWorld();if(active)renderer.render(scene,camera);},auto(){controls.autoRotate=!controls.autoRotate;return controls.autoRotate;},getState(){camera.updateMatrixWorld();return {active,autoRotate:controls.autoRotate,azimuth:Number(controls.getAzimuthalAngle().toFixed(3)),polar:Number(controls.getPolarAngle().toFixed(3)),distance:Number(camera.position.distanceTo(controls.target).toFixed(3)),webgl:true,rearView,hardware:{rearLens:projected(lens),muteButton:projected(glyph)},buttons:buttons.map(button=>{const point=button.getWorldPosition(new THREE.Vector3()).project(camera),bounds=renderer.domElement.getBoundingClientRect();return {key:button.userData.action,x:Number((bounds.left+(point.x+1)*bounds.width/2).toFixed(2)),y:Number((bounds.top+(1-point.y)*bounds.height/2).toFixed(2))};})};}};
 }

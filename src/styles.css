@@ -68,3 +68,11 @@ body.screen-mode{overflow:hidden}.screen-mode .masthead{position:fixed;top:0;lef
 }
 body.app-open #martube-panel{display:flex;position:fixed;z-index:30;inset:8px max(8px,calc((100vw - 460px)/2));width:auto;padding:10px;border-radius:24px;box-shadow:0 0 0 150vmax #2028208c}
 @media(max-width:530px){.masthead nav{gap:3px}.brand-en{display:none}.masthead #app-switch{padding-inline:7px}}
+
+/* Right-hand sound key, directly below the device power switch. */
+.side-mute{top:56%;height:7%;min-height:21px;background:#c4d877}
+.side-mute[aria-pressed="true"]{background:#a5b665;box-shadow:inset 1px 2px 3px #56673075}
+.side-mute .sound-slash,.side-mute[aria-pressed="true"] .sound-wave{display:none}
+.side-mute[aria-pressed="true"] .sound-slash{display:block}
+.screen-mode .side-mute{top:115px}
+@media(min-aspect-ratio:1.43) and (min-width:640px){.screen-mode .side-mute{top:9px;left:calc(100% + 64px)}}

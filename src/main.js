@@ -70,6 +70,7 @@ function render(){
  else if(!canUse&&camera.active)camera.leave();
  canvas.classList.toggle('card-swipe',g.mode==='menu'&&!g.boot);adoption.sync();soundtrack.setCinematic(!!g.boot);renderer.draw(g);soundtrack.setActive(g.powered&&!g.paused&&!document.hidden);syncPondSound();document.querySelector('#power').classList.toggle('off',!g.powered);document.querySelector('#power').setAttribute('aria-label',g.powered?'关机':'开机');document.querySelector('#day').textContent=String(g.save.day).padStart(2,'0');document.querySelectorAll('#model-photo,#capture,#snapshot,#screen-photo').forEach(b=>{b.disabled=!!g.meet;});document.querySelectorAll('[data-readopt]').forEach(b=>{b.disabled=!!g.meet||g.paused;});document.querySelectorAll('[data-rest]').forEach(b=>{b.disabled=!!g.boot||!g.powered||g.paused||g.mode==='poisoned'||g.mode==='meeting';b.disabled||=g.mode==='waking';b.textContent=g.mode==='waking'?'天亮中':g.mode==='sleep'?'确认起床':isHungry(g.save)?'喂食':'睡觉';});document.querySelectorAll('[data-scene]').forEach(b=>{b.disabled=!!g.boot||!!g.save.restPhase||g.mode==='meeting';const active=b.dataset.scene===g.save.scene;b.classList.toggle('active',active);b.setAttribute('aria-pressed',String(active));});}
 function press(key){const prev=g.mode;
+ if(key==='mute'){toggleMute();return;}
  if(key==='power'){
   cancelHold();input(g,key);render();return;
  }
@@ -129,11 +130,20 @@ function renderAudio(){
  soundButton.classList.toggle('muted',!soundtrack.enabled);
  soundButton.setAttribute('aria-pressed',String(!soundtrack.enabled));
  const label=soundtrack.enabled?'静音':'恢复声音';
+ const sideMute=document.querySelector('#device-mute');
+ sideMute.setAttribute('aria-label','机身'+label);
+ sideMute.setAttribute('aria-pressed',String(!soundtrack.enabled));
+ sideMute.title=label;
  soundButton.querySelector('.music-label').textContent=label;soundButton.setAttribute('aria-label',label);
  volume.value=soundtrack.level;document.querySelector('#volume-value').textContent=soundtrack.level+'%';
 }
 function volumeOpen(open){volumePanel.hidden=!open;volumeToggle.setAttribute('aria-expanded',String(open));}
-soundButton.addEventListener('click',()=>{soundtrack.unlock();soundtrack.toggle();renderAudio();});
+function toggleMute(){
+ soundtrack.unlock();soundtrack.toggle();renderAudio();
+ document.querySelector('#live-status').textContent=soundtrack.enabled?'声音已恢复':'已静音';
+}
+soundButton.addEventListener('click',toggleMute);
+document.querySelector('#device-mute').addEventListener('click',toggleMute);
 volumeToggle.addEventListener('click',()=>{volumeOpen(volumePanel.hidden);if(!volumePanel.hidden)volume.focus();});
 volume.addEventListener('input',()=>{soundtrack.unlock();soundtrack.setLevel(Number(volume.value));renderAudio();});
 document.addEventListener('pointerdown',e=>{if(!e.target.closest('.audio-tools'))volumeOpen(false);});
@@ -167,7 +177,7 @@ function handleGamePoint(x,y){
  if(g.boot){adoption.key('b');render();return;}
  if(g.mode==='meeting'){meet.tap(x,y);render();return;}
  if(g.mode==='camera'&&y<438){
-  if(x<=95&&y>=45&&y<=87)camera.pick();else if(y>84)press('b');return;
+  if(x<=95&&y>=45&&y<=87)camera.pick();return;
  }
  if(g.mode==='menu'&&y<438){
   const key=menuPoint(x,y);if(key)press(key);return;
@@ -292,7 +302,7 @@ document.querySelector('#preview-toggle').addEventListener('click',()=>setView(d
 document.querySelector('#model-compare').addEventListener('click',()=>setView('flat'));
 for(const button of document.querySelectorAll('[data-model-key]')){const key=button.dataset.modelKey;if(['a','b','c'].includes(key))bindPhysicalButton(button,key);else button.addEventListener('click',()=>press(key));}
 document.querySelector('#model-photo').addEventListener('click',openCamera);
-document.querySelector('#model-front').addEventListener('click',()=>{preview?.front();document.querySelector('#model-auto').setAttribute('aria-pressed','false');});
+document.querySelector('#model-front').addEventListener('click',()=>{preview?.turnOver();document.querySelector('#model-auto').setAttribute('aria-pressed','false');});
 document.querySelector('#model-auto').addEventListener('click',()=>{document.querySelector('#model-auto').setAttribute('aria-pressed',String(preview?.auto()??false));});
 function previewUnavailable(){
  setView(wantedView==='game'?'game':'flat');
@@ -300,7 +310,7 @@ function previewUnavailable(){
 }
 document.addEventListener('jiwa-3d-unavailable',previewUnavailable);
 Promise.all([import('./device-preview.js'),loadArt('/assets/shell.png')]).then(([{createDevicePreview},artwork])=>{
- preview=createDevicePreview({container:document.querySelector('#model-viewport'),artwork,gameCanvas:canvas,onKey:key=>{soundtrack.unlock();press(key);},onHold:(hit,id)=>((hit?.action==='b'||(hit?.action==='screen'&&jumpPoint(hit.uv.x*480,(1-hit.uv.y)*480)))&&startHold(id)),onRelease:endHold,onScreen:handleGamePoint,onPhoto:openCamera,powered:()=>g.powered,paused:()=>g.paused,bindScreen:(el,point)=>bindCardSwipe(el,{game:g,point,choose:press})});
+ preview=createDevicePreview({container:document.querySelector('#model-viewport'),artwork,gameCanvas:canvas,onKey:key=>{soundtrack.unlock();press(key);},onHold:(hit,id)=>((hit?.action==='b'||(hit?.action==='screen'&&jumpPoint(hit.uv.x*480,(1-hit.uv.y)*480)))&&startHold(id)),onRelease:endHold,onScreen:handleGamePoint,onPhoto:openCamera,muted:()=>!soundtrack.enabled,onViewSide:rear=>{document.querySelector('#model-front').textContent=rear?'回到正面':'查看背面';},powered:()=>g.powered,paused:()=>g.paused,bindScreen:(el,point)=>bindCardSwipe(el,{game:g,point,choose:press})});
  document.querySelector('#preview-toggle').disabled=false;setView(wantedView);
 }).catch(error=>{console.warn('3D preview unavailable',error);previewUnavailable();});
 
