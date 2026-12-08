@@ -66,10 +66,10 @@ test('each destination has a connected route and starts from the last place visi
  }
  assert.equal(new Set(endpoints.map(JSON.stringify)).size,4);
 });
-test('food prepares at its own station before being carried to the open mouth',async()=>{
+test('each portion stays at its station until touched, then follows the tongue to the mouth',async()=>{
  const {beginFeeding}=await import('../src/model.js');
  const {MEALS}=await import('../src/shop-catalog.js');
- const {foodFlight,mealOrigin,MOUTH,PREP_END,REACH_MOUTH}=await import('../src/movement.js');
+ const {feedingMotion,mealOrigin,MOUTH,PREP_END,REACH_FOOD,PULL_START,REACH_MOUTH}=await import('../src/movement.js');
  const tapped=[83,260],origins=[];
  for(const item of MEALS){
   const g=createGame();press(g,'a','a','b');g.cursor=item.index;
@@ -78,11 +78,21 @@ test('food prepares at its own station before being carried to the open mouth',a
   assert.equal(g.feedItemId,item.id);
   assert.deepEqual(g.feedFrom,item.source==='dig'?tapped:mealOrigin(item.source));
   origins.push(String(g.feedFrom));
-  const position=()=>{const {x,y}=foodFlight(g);return [x,y];};
-  tick(g,PREP_END);assert.deepEqual(position(),g.feedFrom);
-  tick(g,(REACH_MOUTH-PREP_END)/2);
-  assert.ok(position()[0]>g.feedFrom[0] && position()[0]<MOUTH[0]);
-  tick(g,(REACH_MOUTH-PREP_END)/2+.01);assert.deepEqual(position(),MOUTH);
+  const at=time=>{tick(g,time-g.feedTime);return feedingMotion(g);};
+  const origin=at(PREP_END),target=[origin.x,origin.y];
+  assert.deepEqual([origin.tipX,origin.tipY],MOUTH);
+  if(!origin.liquid)assert.deepEqual(target,g.feedFrom);
+  const reach=at((PREP_END+REACH_FOOD)/2);
+  assert.deepEqual([reach.x,reach.y],target);
+  assert.ok(reach.tipX>origin.x&&reach.tipX<MOUTH[0]);assert.equal(reach.caught,false);
+  for(const time of [REACH_FOOD,PULL_START]){
+   const touch=at(time);assert.equal(touch.caught,true);
+   assert.deepEqual([touch.tipX,touch.tipY],target);assert.deepEqual([touch.x,touch.y],target);
+  }
+  const pull=at((PULL_START+REACH_MOUTH)/2);
+  assert.deepEqual([pull.x,pull.y],[pull.tipX,pull.tipY]);assert.ok(pull.x>origin.x&&pull.x<MOUTH[0]);
+  const mouth=at(REACH_MOUTH);assert.deepEqual([mouth.x,mouth.y],MOUTH);assert.equal(mouth.size,0);
+  assert.equal(g.feedRewarded,false);
  }
  assert.equal(new Set(origins).size,MEALS.length);
 });

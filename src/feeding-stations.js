@@ -1,4 +1,4 @@
-// Small appliances and garden props are drawn at the same coordinates as the carried food.
+// The counters, soil and cookware hold each serving until the tongue reaches it.
 const TAU=Math.PI*2;
 const ink='#695844';
 function oval(c,x,y,rx,ry,fill,stroke,angle=0){
@@ -75,19 +75,18 @@ function berryBed(c,p,time,running,from,meal){
   flower(c,85,188);flower(c,159,210);flower(c,115,202);
   c.restore();
   if(!running || p<1){
-    const lift=running?Math.max(0,(p-.6)/.4):0;
-    meal(136+sway-4*lift,215+7*lift,47,-.09+.09*lift);
+    meal(from[0],from[1],47);
   }
 }
 function mushroomBed(c,p,time,running,from,meal){
   const [x,y]=from;
   oval(c,113,257,90,19,'#9f603a77');
   for(let i=0;i<20;i++)oval(c,41+(i*47)%151,250+(i*17)%14,2.3,.95,i%2?'#c7945e':'#785137');
-  const rise=running?Math.min(1,p/.80):0;
-  oval(c,x,y+15,19+5*rise,4+rise,'#775036');
+  const rustle=running?Math.sin(p*Math.PI*3)*Math.sin(p*Math.PI):0;
+  oval(c,x,y+15,23,5,'#775036');
   if(!running || p<1){
     c.save();c.beginPath();c.rect(0,0,480,y+16);c.clip();
-    meal(x,y+20-20*rise,44+5*rise,Math.sin(p*Math.PI*3)*.09);c.restore();
+    meal(x,y,49,.06*rustle);c.restore();
   }
   for(let i=0;i<7&&running&&p<.93;i++){
     const k=Math.max(0,(p-.16)/.77),dir=(i%2?1:-1);
@@ -143,17 +142,7 @@ function toastStation(c,p,running,meal,time){
   oval(c,141,247,25,4.5,'#d2d7bc','#98a78d');
   rect(c,57,209,63,37,9,'#e7ac93','#91705c');
   oval(c,88,211,23,4.2,'#725b4b','#bb8c75');
-  const pop=running?Math.min(1,Math.max(0,(p-.18)/.40)):0;
-  const setDown=running?Math.min(1,Math.max(0,(p-.44)/.32)):0;
-  const tx=88+53*setDown,ty=201-25*Math.sin(pop*Math.PI*.68)+28*setDown+21*Math.max(0,pop-.65)/.35;
-  if(!running || p<1){
-    if(setDown<1){
-      c.save();c.beginPath();c.rect(0,0,220,212+44*setDown);c.clip();
-      path(c,[[tx-13,ty-9],[tx-18,ty-13,tx-13,ty-17,tx-7,ty-18],[tx+7,ty-19,tx+19,ty-17,tx+15,ty-9],[tx+13,ty+11],[tx-12,ty+11]],'#eac492','#986945');
-      for(const [dx,dy] of [[-6,-4],[4,1],[8,-7]])oval(c,tx+dx,ty+dy,1.5,1,'#c99c69');
-      c.restore();
-    }else meal(141,229,49);
-  }
+  if(!running||p<1)meal(141,229,49);
   path(c,[[63,220],[111,220]],null,'#f1c2ab',2);
   rect(c,114,222,12,4,2,'#967866','#806857');
   const tilt=running&&p<1?Math.sin(Math.max(0,(p-.55)/.45)*Math.PI):0;
@@ -165,7 +154,7 @@ function toastStation(c,p,running,meal,time){
     steam(c,135,209,time,.45);
   }
 }
-function blender(c,p,running,meal,time,ingredient){
+function blender(c,p,running,meal,time){
   shadow(c,108,249,64);
   rect(c,60,223,57,25,7,'#92b3aa','#63857d');
   oval(c,89,235,5,5,'#eef0da','#718a7b');
@@ -179,7 +168,6 @@ function blender(c,p,running,meal,time,ingredient){
   path(c,[[-23,-32],[-37,-39,-37,-9,-18,-11]],null,'#819d8c',3);
   if(p>.14&&p<.54)rect(c,-25,-43,46,5,2,'#a2baa8','#748d7d');
   c.restore();
-  if(running&&p<.24)ingredient(1,86,158+99*p,27);
   if(!running||p<.85){
     path(c,[[132,204],[158,204],[155,236],[136,236]],'#f1e5dfcc','#a58e82');
     if(running&&p>.57){
@@ -190,7 +178,7 @@ function blender(c,p,running,meal,time,ingredient){
   if(pour>.2)path(c,[[130+4*pour,185],[143,188,142,200,145,214]],null,'#ecaaa9',3);
   if(running&&p>=.85&&p<1)meal(145,218,49);
 }
-function soupPot(c,p,running,meal,time,ingredient){
+function soupPot(c,p,running,meal,time){
   shadow(c,113,252,66);
   rect(c,60,234,102,15,6,'#a1afa1','#758575');
   for(const x of [70,144])oval(c,x,215,10,6,'#9e8f73','#796e59');
@@ -198,25 +186,14 @@ function soupPot(c,p,running,meal,time,ingredient){
   oval(c,110,211,40,8,'#dde0b9','#748d7e');oval(c,110,211,34,5,'#e5a348');
   const angle=(running?Math.sin(p*Math.PI*3)*.15:0)-.18;
   c.save();c.translate(116,211);c.rotate(angle);rect(c,-1,-39,4,40,2,'#b48655','#846948');c.restore();
-  if(running&&p<.4){
-    const f=p/.4;
-    for(let i=0;i<3;i++)rect(c,91+i*10,180+27*f+(i%2)*4,7,6,2,'#e4a14f','#bc8548');
-  }
   if(running)steam(c,101,198,time,.8);
 }
 const stations={pick:berryBed,dig:mushroomBed,bake:oven,brew:teapot,toast:toastStation,blend:blender,simmer:soupPot};
-export function drawStation(c,source,p,time,running,from,meal,ingredient){
+export function drawStation(c,source,p,time,running,from,meal){
   if(source.startsWith('stored-')){
     oval(c,from[0],from[1]+24,48,10,'#e8d5a6','#9a8458');
-    if(!running||p<1)meal(from[0],from[1]-4*Math.sin(p*Math.PI),60,0);return;
+    if(!running||p<1)meal(from[0],from[1],60,0);return;
   }
   if(source==='pick'||source==='dig')stations[source](c,p,time,running,from,meal);
-  else stations[source](c,p,running,meal,time,ingredient);
-}
-export function drawLadle(c,x,y,amount){
-  c.save();c.translate(x,y);c.rotate(-.10);
-  path(c,[[-29,-5],[-12,-1,0,0]],null,'#927047',4);
-  oval(c,0,0,10,4.6,'#c9a87d','#886a49');
-  if(amount>0)oval(c,0,-1,8*amount,3*amount,'#edaa48');
-  c.restore();
+  else stations[source](c,p,running,meal,time);
 }

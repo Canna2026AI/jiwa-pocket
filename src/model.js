@@ -1,7 +1,7 @@
 import {appetiteDay,checkAppetite,isHungry} from './appetite.js';
 export {isHungry};
 import {newPond,startCharge,releaseJump,cancelCharge,stepPond} from './pond.js';
-import {townRoute,routeLength,startMeal as beginFeeding,PREP_END,REACH_MOUTH} from './movement.js';
+import {townRoute,routeLength,startMeal as beginFeeding,PREP_END,REACH_MOUTH,SWALLOW} from './movement.js';
 export {beginFeeding};
 import {CATALOG, DRAW_COST, S_CHANCE, ANTIDOTE_ID, MEALS, PRODUCTS, drawPool, getFeedMenu, itemById, shopLevel, wardrobeItems} from './shop-catalog.js';
 export {MEALS, CATALOG as GOODS} from './shop-catalog.js';
@@ -324,8 +324,8 @@ export function tick(g,dt,now=Date.now()){
   go(g,'home',1);say(g,isHungry(g.save)?'好多了，肚子也饿啦。':g.save.scene==='night'?'好多了，有点困了。':'好多了，接着看书。');
  }
  if(g.mode==='feed'&&g.feedPhase!=='idle'){
-  g.feedTime+=dt;g.feedPhase=g.feedTime<PREP_END?'approach':g.feedTime<REACH_MOUTH?'bite':g.feedTime<3.4?'chew':'finish';
-  if(g.feedTime>=3.4&&!g.feedRewarded){
+  g.feedTime+=dt;g.feedPhase=g.feedTime<PREP_END?'approach':g.feedTime<REACH_MOUTH?'bite':g.feedTime<SWALLOW?'chew':'finish';
+  if(g.feedTime>=SWALLOW&&!g.feedRewarded){
    g.feedRewarded=true;
    const meal=MEALS[g.feedFood];
    if(meal.poisonous){

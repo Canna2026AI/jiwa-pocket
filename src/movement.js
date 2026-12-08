@@ -1,4 +1,4 @@
-import {getFeedMenu} from './shop-catalog.js';
+import {getFeedMenu,MEALS} from './shop-catalog.js';
 
 // Foot positions on the paved town paths in the 480 × 480 map illustration.
 const junctions = {
@@ -47,9 +47,12 @@ const stations = {
   bake:[129,218], pick:[132,222], brew:[151,229], dig:[106,259],
   'stored-tea':[138,215],'stored-cake':[128,211],'stored-cookie':[130,225],toast:[141,229], blend:[145,218], simmer:[127,207],
 };
-export const MOUTH = [319,153];
+export const MOUTH = [318,158];
 export const PREP_END = 1.12;
-export const REACH_MOUTH = 1.88;
+export const REACH_FOOD = 1.50;
+export const PULL_START = 1.69;
+export const REACH_MOUTH = 2.22;
+export const SWALLOW = 3.4;
 export const clampUnit = n => Math.max(0, Math.min(1,n));
 const ease = n => n*n*(3-2*n);
 
@@ -72,15 +75,24 @@ export function startMeal(g,spot) {
   return true;
 }
 
-export function foodFlight(g) {
-  const [sx,sy]=g.feedFrom;
-  const t=ease(clampUnit((g.feedTime-PREP_END)/(REACH_MOUTH-PREP_END)));
-  const bite=clampUnit((g.feedTime-REACH_MOUTH)/.26);
+// Cups stay on the counter. The tongue reaches the surface or straw instead.
+const drinkTargets={
+  brew:[-3,2], blend:[9,-19], 'stored-tea':[12,-25], simmer:[0,0],
+};
+export function feedingMotion(g) {
+  const {source}=MEALS[g.feedFood],offset=drinkTargets[source];
+  const [mx,my]=MOUTH, targetX=g.feedFrom[0]+(offset?.[0]??0), targetY=g.feedFrom[1]+(offset?.[1]??0);
+  const time=g.feedTime;
+  const extension=ease(clampUnit((time-PREP_END)/(REACH_FOOD-PREP_END)));
+  const pull=ease(clampUnit((time-PULL_START)/(REACH_MOUTH-PULL_START)));
+  const reach=extension*(1-pull);
+  const tipX=mx+(targetX-mx)*reach;
+  const tipY=my+(targetY-my)*reach+10*Math.sin(Math.PI*reach);
+  const caught=time>=REACH_FOOD;
+  const servingSize=source.startsWith('stored-')?60:source==='pick'?47:49;
   return {
-    x:sx+(MOUTH[0]-sx)*t,
-    y:sy+(MOUTH[1]-sy)*t-18*Math.sin(Math.PI*t),
-    spin:-.08*Math.sin(Math.PI*t),
-    size:49-15*t,
-    bite,
+    tipX,tipY,reach,pull,caught,liquid:Boolean(offset),
+    x:caught?tipX:targetX,y:caught?tipY:targetY,
+    size:servingSize*(1-ease(clampUnit((pull-.67)/.33))),
   };
 }

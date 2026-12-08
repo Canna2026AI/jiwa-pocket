@@ -22,8 +22,8 @@ function berry(c,x,y,size){
   for(const [px,py] of [[-5,-2],[4,-1],[0,4]])oval(c,px,py,1,1.5,'#fce2a6');
   c.restore();
 }
-function drawToast(c){
-  paint(c,'M12 71Q21 61 45 62L85 65Q94 68 86 76Q65 88 26 82Q13 79 12 71Z','#d8e4d4','#7e9580');
+function drawToast(c,plated=true){
+  if(plated)paint(c,'M12 71Q21 61 45 62L85 65Q94 68 86 76Q65 88 26 82Q13 79 12 71Z','#d8e4d4','#7e9580');
   paint(c,'M25 52L29 71Q30 76 39 75L75 67Q81 65 78 60L72 39Q77 32 72 26Q65 14 43 19Q17 25 19 38Q19 46 25 46Z','#d59355');
   paint(c,'M27 45Q20 45 23 36Q23 25 46 22Q65 18 70 29Q72 33 68 39L74 60Q76 64 69 65L37 71Q32 71 32 65Z','#f4cc8e','#98673d',2);
   paint(c,'M32 43Q35 34 45 35Q55 28 62 36Q68 39 64 44Q68 50 60 52Q54 52 54 60Q53 65 49 61L48 54Q46 50 40 54Q32 56 35 49Q29 47 32 43Z','#e3a035','#be8135',1.7);
@@ -116,9 +116,9 @@ function drawCrown(c){
   }
 }
 const icons={'moon-antidote':drawAntidote,'violet-bow':drawBow,'moon-crown':drawCrown,'sheet-mask':drawMask,'honey-toast':drawToast,'berry-milk':drawMilk,'pumpkin-soup':drawSoup,headphones:drawHeadphones,'leaf-hat':drawLeafHat,'berry-beret':drawBeret,apron:drawApron,raincoat:drawRaincoat};
-export function drawShopItem(c,id,x,y,size){
+export function drawShopItem(c,id,x,y,size,plated=true){
   const icon=icons[id];if(!icon)return;
-  c.save();c.translate(x,y);c.scale(size/100,size/100);c.lineJoin='round';c.lineCap='round';icon(c);c.restore();
+  c.save();c.translate(x,y);c.scale(size/100,size/100);c.lineJoin='round';c.lineCap='round';icon(c,plated);c.restore();
 }
 
 const lockedIcons=new Map();
