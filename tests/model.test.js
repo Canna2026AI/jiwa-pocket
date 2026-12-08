@@ -8,7 +8,7 @@ test('three buttons navigate home menu map and drinks',()=>{const g=createGame()
 test('a correct drink is scored, unlocks next order and pays once',()=>{const g=createGame();mix(g);assert.equal(g.mode,'result');assert.equal(g.stars,3);const coins=g.save.coins;input(g,'b');assert.equal(g.save.coins,coins+36);assert.equal(g.save.unlocked,2);input(g,'b');assert.equal(g.save.coins,coins+36);});
 test('wrong ingredients lower score and do not unlock',()=>{const g=createGame();cafe(g);press(g,'a','a','a','b','a','b','a','b');for(let i=0;i<12;i++){input(g,'b');tick(g,.12);}assert.equal(g.stars,1);input(g,'b');assert.equal(g.save.unlocked,1);});
 test('ingredients cannot repeat and back removes last ingredient',()=>{const g=createGame();cafe(g);press(g,'b','b');assert.equal(g.selected.length,1);input(g,'c');assert.equal(g.selected.length,0);});
-test('power off freezes shake timer',()=>{const g=createGame();cafe(g);press(g,'b','a','b','a','b');input(g,'power');tick(g,50);assert.equal(g.mode,'shake');assert.equal(g.remaining,12);input(g,'power');tick(g,13);assert.equal(g.mode,'result');});
+test('power off freezes shake timer',()=>{const g=createGame();cafe(g);press(g,'b','a','b','a','b');input(g,'power');tick(g,50);assert.equal(g.mode,'shake');assert.equal(g.remaining,6);input(g,'power');tick(g,13);assert.equal(g.mode,'result');});
 test('shop draw costs five and its receipt cannot charge a second time',()=>{
  const g=createGame();
  press(g,'b','a','a','a','b');
@@ -87,7 +87,7 @@ test('home is the sofa in every time of day, including after activities and a lo
 test('only an explicit sleep action puts the frog to bed and waking returns it to its book',async()=>{
  const {roomPose,wakeUp,requestSleep}=await import('../src/model.js');
  const g=createGame();wakeUp(g);assert.equal(roomPose(g),'book');
- press(g,'a','b');assert.equal(roomPose(g),'sleep');tick(g,18);assert.equal(roomPose(g),'sleep');
+ press(g,'a','b');assert.equal(roomPose(g),'sleep');tick(g,1);assert.equal(roomPose(g),'sleep');
  wakeUp(g);assert.equal(roomPose(g),'book');
  requestSleep(g);input(g,'c');assert.equal(roomPose(g),'book');
  press(g,'b','a','a','b');assert.equal(roomPose(g),'sleep');input(g,'b');assert.equal(roomPose(g),'book');

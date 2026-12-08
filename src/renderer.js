@@ -1,3 +1,4 @@
+import {drawMeeting} from './meeting-view.js';
 import {drawPond} from './pond-view.js';
 import {createShopView} from './shop-view.js';
 import {shopLevel,LEVEL_POINTS} from './shop-catalog.js';
@@ -77,12 +78,17 @@ export function createRenderer(canvas,assets){
   room(g);status(g,scenes[g.save.scene]);text(`第 ${String(g.save.day).padStart(2,'0')} 天`,238,18,15,C.ink,'center');footer(['喂食','互动',roomPose(g)==='hungry'?'找吃的':'睡觉'],g.cursor);
  }else if(g.mode==='menu'){
   status(g,'吉蛙的小世界');heading('今天想做什么？');
-  MENU.forEach((m,i)=>{const x=18+(i%3)*151,y=102+Math.floor(i/3)*130;box(x,y,142,119,14,i===g.cursor?'#dcefb5':'#f8faec',i===g.cursor?'#779c3d':'#ced9bd');sprite([6,5,2,11,3,0][i],x+39,y+8,65,66);text(i===2&&g.save.hunger<=10?'找点吃的':m,x+71,y+95,17,C.ink,'center',i===g.cursor?650:500);});footer(['下一项','进入','回家']);
+  MENU.slice(0,6).forEach((m,i)=>{const x=18+(i%3)*151,y=102+Math.floor(i/3)*130;box(x,y,142,119,14,i===g.cursor?'#dcefb5':'#f8faec',i===g.cursor?'#779c3d':'#ced9bd');sprite([6,5,2,11,3,0][i],x+39,y+8,65,66);text(i===2&&g.save.hunger<=10?'找点吃的':m,x+71,y+95,17,C.ink,'center',i===g.cursor?650:500);});
+  box(18,359,444,65,15,g.cursor===6?'#e4efbd':'#f7f5df',g.cursor===6?'#70904d':'#c9d1aa');
+  text('♡   碰一碰',42,391,21,'#49643e','left',700);text('和朋友比心',434,392,16,'#6d795c','right');
+  footer(['下一项','进入','回家']);
+ }else if(g.mode==='meeting'){
+  drawMeeting(g,{c,box,text,status,footer});
  }else if(['map','travel','park'].includes(g.mode)){
   location(g);status(g,g.mode==='park'?'荷塘挑战':g.mode==='travel'?'出发啦 · 一起走走':'呱呱小镇');
   footer(g.mode==='park'?['回小镇',g.pond.phase==='failed'?'再闯一次':'蓄力跳','回家']:g.mode==='travel'?['','走路中…','回家']:['选地点','去这里','回家']);
  }else if(g.mode==='orders'){
-  environment(assets.world,2);box(10,43,460,377,20,'#f4f8e9ed');status(g,'调饮小店');heading('今日饮料订单','三星完成，解锁下一杯。');
+  environment(assets.world,2);box(10,43,460,377,20,'#f4f8e9ed');status(g,'调饮小店');heading('今日饮料订单','选好配料，6 秒摇匀。三星解锁下一杯。');
   RECIPES.forEach((r,i)=>{const y=120+i*77,locked=i>=g.save.unlocked;box(23,y,434,67,14,i===g.cursor?'#dfedbb':C.white,i===g.cursor?'#7b9b42':C.line);sprite(10,36,y+3,56,58);text(`0${i+1}`,106,y+21,13,C.muted);text(r.name,106,y+44,21,locked?'#99a38b':C.ink);text(locked?'未解锁':`${r.reward} 金币`,431,y+35,17,locked?'#9da790':C.ink,'right');});footer(['选订单','接单','小镇']);
  }else if(g.mode==='ingredients'){
   environment(assets.world,2);box(10,43,460,377,20,'#f4f8e9ed');status(g,'调饮小店 · 选配料');text(RECIPES[g.order].name,240,59,22,C.ink,'center',650);text('配方：'+RECIPES[g.order].items.map(i=>INGREDIENTS[i]).join(' + '),240,88,16,C.muted,'center');

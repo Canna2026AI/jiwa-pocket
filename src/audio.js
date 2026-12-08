@@ -1,7 +1,44 @@
 export function createSoundtrack(){
- const track=new Audio('/assets/weekend-loop.m4a');track.id='bgm';track.loop=true;track.volume=.26;track.preload='auto';document.body.append(track);
- let enabled=true;try{enabled=localStorage.getItem('jiwa-music-v2')!=='off';}catch{}
- let unlocked=false,active=true,desired=false,context=null;
- function sync(){const wanted=enabled&&unlocked&&active;if(wanted===desired)return;desired=wanted;if(wanted)track.play().catch(()=>{desired=false;});else track.pause();}
- return {get enabled(){return enabled;},get playing(){return !track.paused;},unlock(){unlocked=true;sync();},setActive(v){active=v;sync();},toggle(){enabled=!enabled;try{localStorage.setItem('jiwa-music-v2',enabled?'on':'off');}catch{}sync();return enabled;},beep(key){if(!enabled||!unlocked||!active)return;try{context??=new AudioContext();context.resume();const o=context.createOscillator(),gain=context.createGain();o.type='sine';o.frequency.value={a:580,b:760,c:430}[key]||620;gain.gain.setValueAtTime(.018,context.currentTime);gain.gain.exponentialRampToValueAtTime(.001,context.currentTime+.07);o.connect(gain);gain.connect(context.destination);o.start();o.stop(context.currentTime+.07);}catch{}}};
+ const track=new Audio('/assets/weekend-loop.m4a');
+ track.id='bgm';track.loop=true;track.preload='auto';document.body.append(track);
+ let muted=false,level=60,remembered=60,unlocked=false,active=true,wanted=false,context,bus,media;
+ try{
+  const prefs=JSON.parse(localStorage.getItem('jiwa-sound-v3')||'null');
+  muted=prefs?prefs.muted===true:localStorage.getItem('jiwa-music-v2')==='off';
+  if(Number.isInteger(prefs?.level))level=Math.max(0,Math.min(100,prefs.level));
+  if(prefs?.remembered>0&&prefs.remembered<=100)remembered=prefs.remembered;
+ }catch{}
+ function save(){try{localStorage.setItem('jiwa-sound-v3',JSON.stringify({muted,level,remembered}));}catch{}}
+ function sync(){
+  const on=!muted&&level>0&&active;
+  if(bus)bus.gain.value=on?level/100:0;
+  track.muted=!on;track.volume=media?1:level/100*.44;
+  const play=on&&unlocked;
+  if(play===wanted)return;
+  wanted=play;if(play)track.play().catch(()=>{wanted=false;});else track.pause();
+ }
+ function unlock(){
+  unlocked=true;
+  if(!context)try{
+   context=new (window.AudioContext||window.webkitAudioContext)();
+   bus=context.createGain();bus.connect(context.destination);
+   const music=context.createGain();music.gain.value=.44;music.connect(bus);
+   media=context.createMediaElementSource(track);media.connect(music);
+  }catch{}
+  if(context?.state==='suspended')context.resume().catch(()=>{});
+  sync();
+ }
+ sync();
+ return {get enabled(){return !muted&&level>0;},get level(){return level;},get playing(){return !track.paused;},
+  unlock,setActive(v){if(active!==v){active=v;sync();}},
+  toggle(){if(level===0){level=remembered;muted=false;}else muted=!muted;sync();save();},
+  setLevel(v){if(!Number.isFinite(v))return;level=Math.max(0,Math.min(100,Math.round(v)));muted=level===0;if(level>0)remembered=level;sync();save();},
+  beep(key){
+   if(!bus||!this.enabled||!active||!unlocked)return;
+   const tone=context.createOscillator(),gain=context.createGain();tone.type='sine';
+   tone.frequency.value={a:580,b:760,c:430}[key]||620;
+   gain.gain.setValueAtTime(.032,context.currentTime);gain.gain.exponentialRampToValueAtTime(.0004,context.currentTime+.075);
+   tone.connect(gain);gain.connect(bus);tone.start();tone.stop(context.currentTime+.075);
+  }
+ };
 }

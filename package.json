@@ -1,1 +1,1 @@
-{"name":"jiwa-pocket","version":"1.0.0","private":true,"type":"module","scripts":{"dev":"node scripts/dev.mjs","build":"node scripts/build.mjs","test":"node --test tests/*.test.js"}}
+{"name":"jiwa-pocket","version":"1.0.0","private":true,"type":"module","scripts":{"dev":"node scripts/dev.mjs","build":"node scripts/build.mjs","test":"node --test tests/*.test.js"},"dependencies":{"@vercel/blob":"2.9.0"}}
