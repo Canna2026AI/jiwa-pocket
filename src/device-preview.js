@@ -11,7 +11,7 @@ function label(text,w,h,color='#304719',size=48){
  const c=document.createElement('canvas');c.width=1024;c.height=256;const x=c.getContext('2d');x.fillStyle=color;x.font=`600 ${size}px "PingFang SC",sans-serif`;x.textAlign='center';x.textBaseline='middle';x.fillText(text,512,128);
  const t=new THREE.CanvasTexture(c);t.colorSpace=THREE.SRGBColorSpace;const m=new THREE.Mesh(new THREE.PlaneGeometry(w,h),new THREE.MeshBasicMaterial({map:t,transparent:true,depthWrite:false}));return m;
 }
-export function createDevicePreview({container,gameCanvas,artwork,onKey,onScreen,onPhoto,powered,paused}){
+export function createDevicePreview({container,gameCanvas,artwork,onKey,onHold,onRelease,onScreen,onPhoto,powered,paused}){
  const scene=new THREE.Scene();scene.background=new THREE.Color('#f4f3ee');
  const renderer=new THREE.WebGLRenderer({antialias:true,alpha:false});renderer.setPixelRatio(Math.min(devicePixelRatio,2));renderer.outputColorSpace=THREE.SRGBColorSpace;renderer.toneMapping=THREE.ACESFilmicToneMapping;renderer.toneMappingExposure=.95;renderer.shadowMap.enabled=true;renderer.shadowMap.type=THREE.PCFSoftShadowMap;renderer.shadowMap.autoUpdate=false;renderer.shadowMap.needsUpdate=true;
  renderer.domElement.setAttribute('aria-label','可旋转的吉蛙三维模型，拖动旋转，滚轮或双指缩放');renderer.domElement.setAttribute('role','img');container.append(renderer.domElement);
@@ -54,18 +54,22 @@ export function createDevicePreview({container,gameCanvas,artwork,onKey,onScreen
  const raycaster=new THREE.Raycaster(),pointer=new THREE.Vector2(),starts=new Map();let multi=false;
  function hitAt(x,y){const r=renderer.domElement.getBoundingClientRect();pointer.set((x-r.left)/r.width*2-1,-(y-r.top)/r.height*2+1);camera.updateMatrixWorld();raycaster.setFromCamera(pointer,camera);const hit=raycaster.intersectObject(toy,true)[0];if(!hit)return null;let object=hit.object;while(object&&!object.userData.action)object=object.parent;const action=object?.userData.action;return {action:action==='face'?faceAction(hit.uv):action,uv:hit.uv};}
  renderer.domElement.addEventListener('pointerdown',e=>{
-  const start={x:e.clientX,y:e.clientY,dragged:false,held:false,timer:null,action:hitAt(e.clientX,e.clientY)?.action};starts.set(e.pointerId,start);
-  if(starts.size>1){multi=true;for(const value of starts.values())clearTimeout(value.timer);}
-  if(!multi&&start.action==='b'&&e.button===0)start.timer=setTimeout(()=>{if(!start.dragged&&starts.has(e.pointerId)){start.held=true;onKey('power');dirty=true;}},850);
+  const hit=hitAt(e.clientX,e.clientY);
+  const start={x:e.clientX,y:e.clientY,dragged:false,held:false,timer:null,action:hit?.action,jump:false};starts.set(e.pointerId,start);
+  if(starts.size>1){multi=true;for(const [id,value] of starts){clearTimeout(value.timer);if(value.jump)onRelease(id,true);}}
+  if(!multi&&e.button===0)start.jump=onHold(hit,e.pointerId);
+  if(!multi&&!start.jump&&start.action==='b'&&e.button===0)start.timer=setTimeout(()=>{if(!start.dragged&&starts.has(e.pointerId)){start.held=true;onKey('power');dirty=true;}},850);
  });
- renderer.domElement.addEventListener('pointermove',e=>{const start=starts.get(e.pointerId);if(start&&Math.hypot(e.clientX-start.x,e.clientY-start.y)>5){start.dragged=true;clearTimeout(start.timer);}});
+ renderer.domElement.addEventListener('contextmenu',e=>{if([...starts.values()].some(start=>start.jump))e.preventDefault();});
+ renderer.domElement.addEventListener('pointermove',e=>{const start=starts.get(e.pointerId);if(start&&Math.hypot(e.clientX-start.x,e.clientY-start.y)>5){start.dragged=true;clearTimeout(start.timer);if(start.jump)onRelease(e.pointerId,true);}});
  renderer.domElement.addEventListener('pointerup',e=>{
   const start=starts.get(e.pointerId);if(start)clearTimeout(start.timer);starts.delete(e.pointerId);const wasMulti=multi;if(!starts.size)multi=false;
+  if(start?.jump){onRelease(e.pointerId,wasMulti||start.dragged||Math.hypot(start.x-e.clientX,start.y-e.clientY)>5);return;}
   if(!start||wasMulti||start.held||start.dragged||Math.hypot(start.x-e.clientX,start.y-e.clientY)>5||e.button>0)return;
   const hit=hitAt(e.clientX,e.clientY);if(!hit||hit.action!==start.action)return;
   if(hit.action==='screen'&&hit.uv)onScreen(hit.uv.x*480,(1-hit.uv.y)*480);else if(hit.action==='capture')onPhoto();else if(hit.action)onKey(hit.action);dirty=true;
  });
- renderer.domElement.addEventListener('pointercancel',e=>{clearTimeout(starts.get(e.pointerId)?.timer);starts.delete(e.pointerId);if(!starts.size)multi=false;});
+ renderer.domElement.addEventListener('pointercancel',e=>{onRelease(e.pointerId,true);clearTimeout(starts.get(e.pointerId)?.timer);starts.delete(e.pointerId);if(!starts.size)multi=false;});
  renderer.domElement.addEventListener('webglcontextlost',e=>{e.preventDefault();document.dispatchEvent(new CustomEvent('jiwa-3d-unavailable'));});
  function frame(now){
   const dt=Math.min(.2,(now-last)/1000);last=now;

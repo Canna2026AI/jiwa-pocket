@@ -3,6 +3,13 @@ import assert from 'node:assert/strict';
 import {beginFeeding, createGame, drawCard, go, input, serialize, tick} from '../src/model.js';
 import {CATALOG, drawPool, getFeedMenu, shopLevel, wardrobeItems} from '../src/shop-catalog.js';
 
+import {jumpRange} from '../src/pond.js';
+function land(g){
+ const {min,max}=jumpRange(g.pond);
+ input(g,'jumpDown');tick(g,(min+max)/2*1.15);input(g,'jumpUp');tick(g,1);
+ assert.equal(g.pond.phase,'ready');
+}
+
 function drawItem(g,id) {
  const pool=drawPool(g.save);
  const index=pool.findIndex(item=>item.id===id);
@@ -29,16 +36,16 @@ test('only four completed pond landings give coins and a growth point, including
  tick(g,.6);input(g,'a');tick(g,2);
  assert.equal(g.save.pondProgress,0);
  go(g,'park');
- for(let i=0;i<3;i++){input(g,'b');tick(g,1.5);}
+ for(let i=0;i<3;i++){land(g);}
  assert.equal(g.save.pondProgress,3);
  assert.equal(g.save.coins,start);
- g=createGame(serialize(g));go(g,'park');input(g,'b');tick(g,1.5);
+ g=createGame(serialize(g));go(g,'park');land(g);
  assert.equal(g.save.coins,start+5);
  assert.equal(g.save.taskPoints,1);
  assert.equal(g.save.pondProgress,0);
  tick(g,20);assert.equal(g.save.coins,start+5);
  for(let task=2;task<=5;task++){
-  for(let i=0;i<4;i++){input(g,'b');tick(g,1.5);}
+  for(let i=0;i<4;i++){land(g);}
   assert.equal(shopLevel(g.save),task<5?2:3);
   assert.equal(g.save.taskPoints,task);
   assert.equal(g.save.coins,start+task*5);
@@ -125,7 +132,7 @@ test('selling an order and finishing the pond challenge share the same growth tr
  assert.equal(g.save.coins,116);
  input(g,'b');assert.equal(g.save.taskPoints,1);
  go(g,'park');
- for(let jump=0;jump<4;jump++){input(g,'b');tick(g,1.4);}
+ for(let jump=0;jump<4;jump++){land(g);}
  assert.equal(shopLevel(g.save),2);
  assert.ok(drawPool(g.save).some(item=>item.id==='berry-milk'));
  assert.ok(!drawPool(g.save).some(item=>item.id==='raincoat'));

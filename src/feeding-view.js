@@ -89,12 +89,13 @@ export function drawFeeding(g,view){
   drawCharacter(c,(x,y,w)=>pose(frame,x,y,w),g,235,80+bob,158,heads[frame-12],1,'feed');
   if(running)serve(c,g,chosen,meal);
   status(g,'喂吉蛙 · '+location);
-  box(17,46,157,33,16,'#fffcedec','#b5b793');
-  text('饱腹 '+Math.round(g.save.hunger)+' / 100',95,64,16,'#435540','center',650);
+  box(17,46,274,33,16,'#fffcedec','#b5b793');
+  text('饱腹 '+Math.round(g.save.hunger)+'%   ·   快乐 '+Math.round(g.save.happy)+'%',154,64,16,'#435540','center',650);
   const sipping=source==='brew'||source==='blend'||source==='simmer';
   const verb=!running?'轻点'+(source==='pick'?'草莓株':source==='dig'?'泥土':'料理台')+' · '+action:
     t<PREP_END?preparation:t<REACH_MOUTH?'递到吉蛙嘴边…':t<3.4?(sipping?'咕嘟，咕嘟…':'啊呜，嚼一嚼…'):'吃好啦，谢谢你！';
-  box(87,290,306,37,18,'#fffbe8f2','#b7b394');text(verb,240,309,17,'#465538','center',650);
+  box(73,278,334,55,15,'#fffbe8f2','#b7b394');text(verb,240,295,17,'#465538','center',650);
+  text(chosen.poisonous?'误食会中毒':chosen.name+'  ·  饱腹 +'+chosen.hunger+'%   快乐 +'+chosen.happy+'%',240,318,14,'#526640','center',600);
   const selected=menu.findIndex(m=>m.id===chosen.id);
   const {page,pages,inset,width,start}=strip(menu,selected<0?Math.min(g.cursor,menu.length-1):selected);
   box(0,338,480,100,0,'#f1f3dff8');
@@ -106,8 +107,9 @@ export function drawFeeding(g,view){
   menu.slice(start,start+perPage).forEach((item,i)=>{
     const x=inset+i*width+3,w=width-6,center=x+w/2,active=item.id===chosen.id;
     box(x,345,w,77,12,active?'#e5f1bf':'#fffdf2',active?'#70944e':'#d2d7bf');
-    paintFood(c,assets,food,item,center,371,46);
-    text(item.name,center,408,15,'#33452f','center',active?700:550);
+    paintFood(c,assets,food,item,center,365,39);
+    text(item.name,center,392,15,'#33452f','center',active?700:550);
+    text(item.poisonous?'会中毒':'饱 +'+item.hunger+'  乐 +'+item.happy,center,411,12,'#58694d','center',550);
     if(item.stocked)text('×'+(g.save.inventory[item.id]||0),x+w-5,357,13,'#497042','right',700);
   });
   footer(['选食物',running?(t<PREP_END?'准备中…':t<3.4?'进食中…':'吃好啦'):'喂一口','回家']);

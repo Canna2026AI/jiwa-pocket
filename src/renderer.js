@@ -1,3 +1,4 @@
+import {drawPond} from './pond-view.js';
 import {createShopView} from './shop-view.js';
 import {shopLevel,LEVEL_POINTS} from './shop-catalog.js';
 import {drawCharacter,referencePose} from './character.js';
@@ -8,7 +9,7 @@ export const W=480,H=480;
 const C={ink:'#172218',muted:'#7b8a67',pale:'#eef3dc',green:'#d7eaa5',lime:'#a8d650',pink:'#f1a8bb',white:'#fbfcf4',line:'#b9caa0'};
 export const doorFrog={x:382,y:235,size:96};
 export const antidoteCard={x:145,y:350,w:190,h:66};
-const scenes={day:'周末白天',night:'周末凌晨',monday:'周一早八'};
+const scenes={day:'周末白天',night:'周末凌晨'};
 export function createRenderer(canvas,assets){
  const c=canvas.getContext('2d');
  const box=(x,y,w,h,r=12,fill=C.white,stroke=null)=>{c.beginPath();c.roundRect(x,y,w,h,r);if(fill){c.fillStyle=fill;c.fill();}if(stroke){c.strokeStyle=stroke;c.lineWidth=1.5;c.stroke();}};
@@ -31,12 +32,20 @@ export function createRenderer(canvas,assets){
  function heading(s,sub){text(s,240,65,27,C.ink,'center',650);if(sub)text(sub,240,97,15,C.muted,'center');}
  function room(g){
   const action=roomPose(g);
-  const idx=action==='sleep'?1:['day','night','monday'].indexOf(g.save.scene);
+  const idx=action==='sleep'||g.save.scene==='night'?1:0;
   environment(assets.rooms,idx);
   if(action==='door'){
    // The door panel occupies the far-right wall. Both front paws overlap it.
    c.save();c.shadowColor='#32403660';c.shadowBlur=3;c.shadowOffsetX=3;
    referencePose(c,assets.motion,g,2,doorFrog.x,doorFrog.y,doorFrog.size);c.restore();
+  }else if(action==='hungry'){
+   // An awake frog on the pillow calls for food, even in the daytime room.
+   c.save();c.translate(251,233);c.rotate(.98);
+   const asking=Math.sin(g.clock*4)>.32;
+   const face=asking?13:12;
+   drawCharacter(c,(x,y,w)=>pose(face,x,y,w),g,-52,-65,101,[35,67,132,49,21],1,'feed');c.restore();
+   box(128,134,206,38,16,'#fffbeaef','#a5b489');
+   text('肚子饿啦… 点我喂食',231,154,17,'#425733','center',650);
   }else if(action==='sleep'){
    referencePose(c,assets.motion,g,0,200,175,120);
   }else{
@@ -46,21 +55,16 @@ export function createRenderer(canvas,assets){
    c.fillStyle=cushion;c.beginPath();c.ellipse(0,0,34,19,0,0,Math.PI*2);c.fill();c.restore();
    referencePose(c,assets.motion,g,1,55,274,128);
   }
-  if(g.petTime>0){box(189,145,145,35,17,'#fffff1ed');text('呱，收到你的爱。',261,163,15,C.ink,'center');}
+  if(g.petTime>0&&action==='book'){box(189,145,145,35,17,'#fffff1ed');text('呱，收到你的爱。',261,163,15,C.ink,'center');}
 
  }
  function location(g){
-  environment(assets.world,g.mode==='park'?1:0);
-  if(g.mode==='park'){
-   const stops=[[159,406],[133,235],[269,166],[331,262]],from=stops[g.pondStep],to=stops[(g.pondStep+1)%stops.length];
-   const t=g.parkJump>0?1-g.parkJump/1.4:0;
-   const x=from[0]+(to[0]-from[0])*t,y=from[1]+(to[1]-from[1])*t-88*Math.sin(Math.PI*t);
-   walkingFrog(g,x,y,55+y*.07,to[0]<from[0]?-1:1,t>0);
-   box(121,51,238,38,18,'#fffff0eb');text(g.parkJump>0?'扑通！跳一片荷叶。':'池塘边，快乐慢一点。',240,71,17,C.ink,'center');
-  }else if(g.mode==='travel'){
+  if(g.mode==='park'){drawPond(g,{c,box,text,walkingFrog});return;}
+  environment(assets.world,0);
+  if(g.mode==='travel'){
    const p=walkPosition(g);walkingFrog(g,p.x,p.y,34+p.y*.071,p.facing,true);
   }else{
-   const names=['调饮小店','呱呱商店','荷塘散步','回家发呆'];const points=[[107,196],[369,187],[358,345],[110,380]];
+   const names=['调饮小店','呱呱商店','荷塘挑战','回家发呆'];const points=[[107,196],[369,187],[358,345],[110,380]];
    points.forEach(([x,y],i)=>{box(x-63,y-18,126,36,18,i===g.cursor?'#e8f7bff2':'#ffffefdb',i===g.cursor?'#517831':'#dae1c7');text((i===g.cursor?'▸ ':'')+names[i],x,y+1,16,C.ink,'center',650);});
    const p=walkPosition(g);walkingFrog(g,p.x,p.y,34+p.y*.071,p.facing,false);
   }
@@ -70,13 +74,13 @@ export function createRenderer(canvas,assets){
  c.setTransform(2,0,0,2,0,0);c.clearRect(0,0,W,H);box(0,0,W,H,0,C.pale);
  if(!g.powered){box(0,0,W,H,0,'#111a11');sprite(2,170,118,140,120);text('晚安，呱。',240,270,24,'#8fa87d','center');text('按侧边电源键，叫醒吉蛙。',240,308,15,'#59744d','center');return;}
  if(g.mode==='home'){
-  room(g);status(g,scenes[g.save.scene]);text(`第 ${String(g.save.day).padStart(2,'0')} 天`,238,18,15,C.ink,'center');footer(['喂食','互动','睡觉'],g.cursor);
+  room(g);status(g,scenes[g.save.scene]);text(`第 ${String(g.save.day).padStart(2,'0')} 天`,238,18,15,C.ink,'center');footer(['喂食','互动',roomPose(g)==='hungry'?'找吃的':'睡觉'],g.cursor);
  }else if(g.mode==='menu'){
   status(g,'吉蛙的小世界');heading('今天想做什么？');
-  MENU.forEach((m,i)=>{const x=18+(i%3)*151,y=102+Math.floor(i/3)*130;box(x,y,142,119,14,i===g.cursor?'#dcefb5':'#f8faec',i===g.cursor?'#779c3d':'#ced9bd');sprite([6,5,2,11,3,0][i],x+39,y+8,65,66);text(m,x+71,y+95,17,C.ink,'center',i===g.cursor?650:500);});footer(['下一项','进入','回家']);
+  MENU.forEach((m,i)=>{const x=18+(i%3)*151,y=102+Math.floor(i/3)*130;box(x,y,142,119,14,i===g.cursor?'#dcefb5':'#f8faec',i===g.cursor?'#779c3d':'#ced9bd');sprite([6,5,2,11,3,0][i],x+39,y+8,65,66);text(i===2&&g.save.hunger<=10?'找点吃的':m,x+71,y+95,17,C.ink,'center',i===g.cursor?650:500);});footer(['下一项','进入','回家']);
  }else if(['map','travel','park'].includes(g.mode)){
-  location(g);status(g,g.mode==='park'?'荷塘散步':g.mode==='travel'?'出发啦 · 一起走走':'呱呱小镇');
-  footer(g.mode==='park'?['回小镇','跳一跳','回家']:g.mode==='travel'?['','走路中…','回家']:['选地点','去这里','回家']);
+  location(g);status(g,g.mode==='park'?'荷塘挑战':g.mode==='travel'?'出发啦 · 一起走走':'呱呱小镇');
+  footer(g.mode==='park'?['回小镇',g.pond.phase==='failed'?'再闯一次':'蓄力跳','回家']:g.mode==='travel'?['','走路中…','回家']:['选地点','去这里','回家']);
  }else if(g.mode==='orders'){
   environment(assets.world,2);box(10,43,460,377,20,'#f4f8e9ed');status(g,'调饮小店');heading('今日饮料订单','三星完成，解锁下一杯。');
   RECIPES.forEach((r,i)=>{const y=120+i*77,locked=i>=g.save.unlocked;box(23,y,434,67,14,i===g.cursor?'#dfedbb':C.white,i===g.cursor?'#7b9b42':C.line);sprite(10,36,y+3,56,58);text(`0${i+1}`,106,y+21,13,C.muted);text(r.name,106,y+44,21,locked?'#99a38b':C.ink);text(locked?'未解锁':`${r.reward} 金币`,431,y+35,17,locked?'#9da790':C.ink,'right');});footer(['选订单','接单','小镇']);

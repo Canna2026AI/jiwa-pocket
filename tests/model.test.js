@@ -34,9 +34,9 @@ test('opening a food card takes the player to that stocked meal',async()=>{
  assert.equal(g.save.inventory['honey-toast'],1);
  assert.equal(g.save.coins,75);
 });
-test('feeding animates before applying nutrition and cannot stack rewards',()=>{const g=createGame();g.save.hunger=30;press(g,'a','a','b','b');assert.equal(g.mode,'feed');assert.equal(g.feedPhase,'approach');assert.equal(g.save.hunger,30);input(g,'b');tick(g,1);assert.equal(g.save.hunger,30);tick(g,3);assert.equal(g.save.hunger,48);tick(g,3);assert.equal(g.save.hunger,48);});
-test('outdoor travel has a walking transition and a real pond destination',()=>{const g=createGame();press(g,'b','b');assert.equal(g.mode,'map');press(g,'a','a','b');assert.equal(g.mode,'travel');tick(g,1.5);assert.equal(g.mode,'park');const h=g.save.happy;input(g,'b');tick(g,2);assert.ok(g.save.happy>h);});
-test('power off freezes both feeding and travel',()=>{const g=createGame();g.save.hunger=30;press(g,'a','a','b','b','power');tick(g,9);assert.equal(g.save.hunger,30);assert.equal(g.feedTime,0);input(g,'power');tick(g,4);assert.equal(g.save.hunger,48);});
+test('feeding animates before applying nutrition and cannot stack rewards',()=>{const g=createGame();g.save.hunger=30;press(g,'a','a','b','b');assert.equal(g.mode,'feed');assert.equal(g.feedPhase,'approach');assert.equal(g.save.hunger,30);input(g,'b');tick(g,1);assert.equal(g.save.hunger,30);tick(g,3);assert.equal(g.save.hunger,70);tick(g,3);assert.equal(g.save.hunger,70);});
+test('outdoor travel has a walking transition and a real pond destination',()=>{const g=createGame();press(g,'b','b');assert.equal(g.mode,'map');press(g,'a','a','b');assert.equal(g.mode,'travel');tick(g,1.5);assert.equal(g.mode,'park');input(g,'jumpDown');tick(g,.3);assert.equal(g.pond.phase,'charging');input(g,'jumpUp');assert.equal(g.pond.phase,'air');});
+test('power off freezes both feeding and travel',()=>{const g=createGame();g.save.hunger=30;press(g,'a','a','b','b','power');tick(g,9);assert.equal(g.save.hunger,30);assert.equal(g.feedTime,0);input(g,'power');tick(g,4);assert.equal(g.save.hunger,70);});
 test('leaving a meal cancels it without an unsolicited later reward',()=>{const g=createGame();g.save.hunger=30;press(g,'a','a','b','a','b');tick(g,1);input(g,'c');assert.equal(g.feedPhase,'idle');press(g,'a','a','b');tick(g,5);assert.equal(g.save.hunger,30);});
 
 test('each destination has a connected route and starts from the last place visited', async()=>{
@@ -76,7 +76,7 @@ test('food prepares at its own station before being carried to the open mouth',a
 });
 test('home is the sofa in every time of day, including after activities and a long idle',async()=>{
  const {roomPose,setScene}=await import('../src/model.js');
- for(const scene of ['day','night','monday']){
+ for(const scene of ['day','night']){
   const g=createGame(JSON.stringify({scene,coins:116}));
   assert.equal(roomPose(g),'book');tick(g,18);assert.equal(roomPose(g),'book');
   setScene(g,scene);press(g,'b','b','a','a','a','b');tick(g,5);
@@ -103,7 +103,7 @@ test('only a completed mushroom meal triggers the reaction at the door',async()=
   input(g,'power');tick(g,.2);
   if(MEALS[i].poisonous){
    assert.equal(roomPose(g),'door');assert.equal(g.save.hunger,72);assert.equal(g.feedPhase,'idle');
-   setScene(g,'monday');requestSleep(g);assert.equal(roomPose(g),'door');
+   setScene(g,'night');requestSleep(g);assert.equal(roomPose(g),'door');
    tick(g,60);press(g,'a','b','c');assert.equal(roomPose(g),'door');assert.equal(g.antidotePhase,'waiting');
   }else{assert.equal(g.save.hunger,Math.min(100,72+(MEALS[i].hunger??18)));input(g,'c');assert.equal(roomPose(g),'book');}
  }

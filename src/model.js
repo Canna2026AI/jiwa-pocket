@@ -1,3 +1,4 @@
+import {newPond,startCharge,releaseJump,cancelCharge,stepPond} from './pond.js';
 import {townRoute,routeLength,startMeal as beginFeeding,PREP_END,REACH_MOUTH} from './movement.js';
 export {beginFeeding};
 import {CATALOG, DRAW_COST, MEALS, drawPool, getFeedMenu, itemById, shopLevel, wardrobeItems} from './shop-catalog.js';
@@ -19,6 +20,16 @@ function restoreWardrobe(v, owned) {
  return slots;
 }
 
+export const HUNGER_INTERVAL=5*60*1000;
+export const isHungry=save=>save.hunger<=10;
+function decayAppetite(save,now){
+ const periods=Math.floor((now-save.lastHungerAt)/HUNGER_INTERVAL);
+ if(periods<1)return false;
+ save.hunger=Math.max(0,save.hunger-periods*2);
+ save.lastHungerAt+=periods*HUNGER_INTERVAL;
+ return true;
+}
+
 export function createGame(raw, options={}) {
  let v={};
  try { v=JSON.parse(raw)||{}; } catch {}
@@ -29,6 +40,7 @@ export function createGame(raw, options={}) {
   const qty=count(v.inventory?.[meal.id]);
   if (qty>0) inventory[meal.id]=qty;
  }
+ const now=options.now??Date.now();
  const completed=count(v.completed);
  const save={
   poisoned:v.poisoned===true, coins:count(v.coins,80), energy:num(v.energy,78,0,100),
@@ -36,20 +48,22 @@ export function createGame(raw, options={}) {
   completed, taskPoints:count(v.taskPoints,completed), pondProgress:count(v.pondProgress)%4,
   showcase:options.growth===undefined?v.showcase!==false:!options.growth, inventory, owned, wardrobe,
   outfit:wardrobe.head==='headphones'?'headphones':'none', day:num(v.day,1,1,9999)|0,
-  created:num(v.created,Date.now(),0,Date.now()), scene:['day','night','monday'].includes(v.scene)?v.scene:'day'
+  created:num(v.created,now,0,now), lastHungerAt:num(v.lastHungerAt,now,0,now), scene:v.scene==='night'?'night':'day'
  };
- return {save,shopReceipt:null,feedItemId:null,mode:save.poisoned?'poisoned':'home',antidotePhase:'waiting',cursor:1,homeCursor:1,order:0,selected:[],shakes:0,remaining:12,stars:0,reward:0,clock:0,modeTime:0,toast:'',toastTime:0,powered:true,paused:false,album:[],feedTime:0,feedPhase:'idle',feedFood:0,feedRewarded:false,townNode:'square',travelTo:'',travelPath:[],travelDuration:1,feedFrom:[66,294],pondStep:0,parkJump:0,jumps:0,petTime:0,dirty:false};
+ const aged=decayAppetite(save,now);
+ return {save,shopReceipt:null,feedItemId:null,mode:save.poisoned?'poisoned':'home',antidotePhase:'waiting',cursor:1,homeCursor:1,order:0,selected:[],shakes:0,remaining:12,stars:0,reward:0,clock:0,modeTime:0,toast:'',toastTime:0,powered:true,paused:false,album:[],feedTime:0,feedPhase:'idle',feedFood:0,feedRewarded:false,townNode:'square',travelTo:'',travelPath:[],travelDuration:1,feedFrom:[66,294],pond:null,jumps:0,petTime:0,dirty:aged||v.lastHungerAt!==save.lastHungerAt};
 }
 export function serialize(g){return JSON.stringify(g.save);}
 export function go(g,mode,cursor=0){
  if(g.mode==='feed'&&mode!=='feed'){g.feedPhase='idle';g.feedTime=0;g.feedItemId=null;}
  if(g.mode==='shop')g.shopReceipt=null;
- if(g.mode==='park' && mode!=='park')g.parkJump=0;
+ if(mode==='park')g.pond=newPond();else if(g.mode==='park')g.pond=null;
+ if(mode==='sleep'&&isHungry(g.save))mode='feed';
  g.mode=mode;g.cursor=cursor;g.modeTime=0;g.petTime=0;g.toastTime=0;
 }
 export function say(g,msg){g.toast=msg;g.toastTime=2.8;}
 export function setScene(g,scene){
- if(!g.powered||g.paused||!['day','night','monday'].includes(scene))return;
+ if(!g.powered||g.paused||!['day','night'].includes(scene))return;
  g.save.scene=scene;g.dirty=true;
  if(g.mode!=='poisoned'&&g.mode!=='sleep'){go(g,'home',1);g.toastTime=0;}
 }
@@ -60,7 +74,8 @@ export function requestSleep(g){
 export function roomPose(g){
  if(g.mode==='poisoned')return 'door';
  if(g.mode==='sleep')return 'sleep';
- return g.mode==='home'?'book':null;
+ if(g.mode==='home')return isHungry(g.save)?'hungry':'book';
+ return null;
 }
 function finish(g){const r=RECIPES[g.order];const matches=r.items.filter(i=>g.selected.includes(i)).length;g.stars=matches===3&&g.shakes>=8?3:matches>=2&&g.shakes>=4?2:1;g.reward=Math.round(r.reward*[0,.35,.65,1][g.stars]);go(g,'result');}
 export function drawCard(g, random=Math.random) {
@@ -114,8 +129,8 @@ export function giveAntidote(g){
 }
 export const ANTIDOTE_SECONDS=1.6;
 export function input(g,key){
- if(key==='power'){g.powered=!g.powered;return;}
- if(key==='pause'){g.paused=!g.paused;return;}
+ if(key==='power'){cancelCharge(g.pond);g.powered=!g.powered;return;}
+ if(key==='pause'){cancelCharge(g.pond);g.paused=!g.paused;return;}
  if(!g.powered||g.paused)return;
  if(key==='capture'){say(g,'这一刻，收进周末相册。');return;}
  if(g.mode==='poisoned'){
@@ -151,7 +166,13 @@ export function input(g,key){
   if(key==='b'){g.travelTo=['orders','shop','park','home'][g.cursor];g.travelPath=townRoute(g.townNode,g.travelTo);g.travelDuration=Math.max(.85,routeLength(g.travelPath)/150);go(g,'travel');}return;
  }
  if(g.mode==='travel')return;
- if(g.mode==='park'){if(key==='b'&&g.parkJump<=0){g.parkJump=1.4;g.jumps++;}if(key==='a')go(g,'map',2);return;}
+ if(g.mode==='park'){
+  if(key==='a'){go(g,'map',2);return;}
+  if(key==='jumpCancel')cancelCharge(g.pond);
+  else if(key==='jumpUp'||(key==='b'&&g.pond.phase==='charging'))releaseJump(g.pond);
+  else if(key==='jumpDown'||key==='b')startCharge(g.pond);
+  return;
+ }
  if(g.mode==='orders'){
   if(key==='a')g.cursor=(g.cursor+1)%3;
   if(key==='b'){if(g.cursor>=g.save.unlocked){say(g,'完成上一杯三星饮料后解锁。');return;}g.order=g.cursor;g.selected=[];g.shakes=0;g.remaining=12;go(g,'ingredients');}return;
@@ -198,23 +219,21 @@ export function wakeUp(g){
  if(!g.powered||g.paused||g.mode!=='sleep')return;
  go(g,'home',1);g.toastTime=0;
 }
-export function tick(g,dt){
+export function tick(g,dt,now=Date.now()){
+ if(decayAppetite(g.save,now)){
+  g.dirty=true;
+  if(g.mode==='sleep'&&isHungry(g.save))go(g,'home',1);
+ }
  if(!g.powered||g.paused)return;dt=Math.max(0,Math.min(dt,60));g.clock+=dt;g.modeTime+=dt;g.toastTime=Math.max(0,g.toastTime-dt);g.petTime=Math.max(0,g.petTime-dt);
- if(g.mode==='travel'&&g.modeTime>=g.travelDuration){g.townNode=g.travelTo;g.pondStep=g.save.pondProgress;go(g,g.travelTo,g.travelTo==='home'?1:0);}
- if(g.mode==='park'&&g.parkJump>0){
-  g.parkJump=Math.max(0,g.parkJump-dt);
-  if(g.parkJump===0){
-   g.pondStep=(g.pondStep+1)%4;
-   g.save.pondProgress=(g.save.pondProgress+1)%4;
-   g.save.happy=clamp(g.save.happy+4,0,100);
-   g.dirty=true;
-   if(g.save.pondProgress===0)awardTask(g,5,'荷叶挑战完成');
-   else say(g,'荷叶 '+g.save.pondProgress+'/4 · 快乐 +4');
-  }
+ if(g.mode==='travel'&&g.modeTime>=g.travelDuration){g.townNode=g.travelTo;go(g,g.travelTo,g.travelTo==='home'?1:0);}
+ if(g.mode==='park'&&stepPond(g.pond,dt)){
+  g.jumps++;g.save.pondProgress=(g.save.pondProgress+1)%4;
+  g.save.happy=clamp(g.save.happy+4,0,100);g.dirty=true;
+  if(g.save.pondProgress===0)awardTask(g,5,'跳满四片！');
  }
  if(g.mode==='poisoned'&&g.antidotePhase==='drinking'&&g.modeTime>=ANTIDOTE_SECONDS){
   g.save.poisoned=false;g.dirty=true;g.antidotePhase='waiting';
-  go(g,'home',1);say(g,'好多了，接着看书。');
+  go(g,'home',1);say(g,isHungry(g.save)?'好多了，肚子也饿啦。':'好多了，接着看书。');
  }
  if(g.mode==='feed'&&g.feedPhase!=='idle'){
   g.feedTime+=dt;g.feedPhase=g.feedTime<PREP_END?'approach':g.feedTime<REACH_MOUTH?'bite':g.feedTime<3.4?'chew':'finish';
@@ -233,9 +252,10 @@ export function tick(g,dt){
      else g.save.inventory[meal.id]=left-1;
      g.cursor=Math.min(g.cursor,getFeedMenu(g.save).length-1);
     }
-    const nutrition=meal.hunger??18;
-    g.save.hunger=clamp(g.save.hunger+nutrition,0,100);
-    g.save.happy=clamp(g.save.happy+6,0,100);
+    const hungry=isHungry(g.save);
+    g.save.hunger=clamp(g.save.hunger+meal.hunger,0,100);
+    g.save.happy=clamp(g.save.happy+meal.happy,0,100);
+    if(hungry)say(g,'有力气啦！呱。');
     g.dirty=true;
    }
   }
@@ -243,5 +263,5 @@ export function tick(g,dt){
  }
  if(g.mode==='shake'){g.remaining=Math.max(0,g.remaining-dt);if(g.remaining<=0)finish(g);}
  if(g.mode==='sleep'){g.save.energy=clamp(g.save.energy+dt*4,0,100);g.dirty=true;}
- g.save.day=Math.max(1,Math.floor((Date.now()-g.save.created)/86400000)+1);
+ g.save.day=Math.max(1,Math.floor((now-g.save.created)/86400000)+1);
 }
