@@ -1,20 +1,19 @@
-import {CATALOG,DRAW_COST,LEVEL_POINTS,shopLevel,wardrobeItems} from './shop-catalog.js';
-import {drawShopItem} from './shop-art.js';
+import {CATALOG,DRAW_COST,S_CHANCE,shopLevel,wardrobeItems} from './shop-catalog.js';
+import {drawShopItem,drawLockedShopItem} from './shop-art.js';
 import {drawCharacter} from './character.js';
 
 const ink='#31432f',muted='#58694c',line='#b2bc92',cream='#fffbed',mint='#e0e9c6';
+const violet={light:'#edddf8',deep:'#74518a'};
+const shelfButton={x:324,y:47,w:139,h:41};
 const tiers=[null,{light:'#e6eed0',deep:'#5a7652'},{light:'#f5dcce',deep:'#976657'},{light:'#e7def0',deep:'#81688d'}];
 const shopTiles=[{x:20,y:70,w:440,h:236},{x:20,y:320,w:214,h:70},{x:246,y:320,w:214,h:70}];
 function garmentCells(items){
   const gap=6,w=Math.min(78,Math.floor((450+gap)/Math.max(1,items.length))-gap),left=(480-(w+gap)*items.length+gap)/2;
   return items.map((item,i)=>({item,i,x:left+i*(w+gap),y:273,w,h:75}));
 }
-function collectionCells(){
-  return CATALOG.map((item,i)=>{
-    const same=CATALOG.filter(card=>card.level===item.level);
-    return {item,i,x:103+116*same.indexOf(item),y:77+(item.level-1)*88,w:110,h:76};
-  });
-}
+const collectionCells=CATALOG.map((item,i)=>({
+  item,i,x:16+(i%4)*114,y:104+Math.floor(i/4)*91,w:106,h:85,
+}));
 const inside=(x,y,b)=>x>=b.x&&x<=b.x+b.w&&y>=b.y&&y<=b.y+b.h;
 export function shopPoint(g,x,y){
   if(y<35||y>=438)return null;
@@ -32,9 +31,10 @@ export function shopPoint(g,x,y){
     if(found)return {cursor:found.i,key:null};
     if(inside(x,y,{x:149,y:367,w:182,h:45}))return {key:'b'};
   }
-  if(g.mode==='collection'){
-    const found=collectionCells().find(cell=>inside(x,y,cell));
-    if(found)return {cursor:found.i,key:null};
+  if(g.mode==='collection'||g.mode==='warehouse'){
+    if(g.mode==='warehouse'&&inside(x,y,shelfButton))return {cursor:CATALOG.length,key:'b'};
+    const found=collectionCells.find(cell=>inside(x,y,cell));
+    if(found)return {cursor:found.i,key:g.mode==='warehouse'&&g.cursor===found.i?'b':null};
   }
   return null;
 }
@@ -91,8 +91,8 @@ export function createShopView({c,box,text,food,status,footer,environment,assets
     c.restore();
     box(242,97,71,24,12,tiers[lvl].light);center('商店 Lv.'+lvl,277.5,110,13,tiers[lvl].deep,700);
     left('周末福袋',242,153,31,ink,750);
-    left('每张卡藏着一份',244,188,16,muted);
-    left('食物或穿戴物。',244,211,16,muted);
+    left('食物、装饰与解药',244,188,16,muted);
+    left('S 级概率 '+Math.round(S_CHANCE*100)+'%',244,213,17,violet.deep,700);
     buttonLabel('抽一张 · '+DRAW_COST+' 金币',241,243,185,g.cursor===0);
     for(const [i,id,label,detail] of [[1,'hanger','衣柜','换上新装'],[2,'cards','奖池图鉴','查看解锁物品']]){
       const b=shopTiles[i],sel=g.cursor===i;
@@ -106,37 +106,40 @@ export function createShopView({c,box,text,food,status,footer,environment,assets
     footer(['挑选',g.cursor===0?'抽一张':'进入','回小镇']);
   }
   function receipt(g){
-    const item=g.shopReceipt,t=Math.min(1,g.modeTime/.72),tint=tiers[item.level];
+    const item=g.shopReceipt,t=Math.min(1,g.modeTime/.72),tint=item.grade==='S'?violet:tiers[item.level];
+    const rare=item.grade==='S',medicine=item.kind==='medicine',food=item.kind==='food';
     const sx=Math.max(.035,Math.abs(Math.cos(t*Math.PI)));
     if(t>.5){
       for(let i=0;i<10;i++){
         const a=i*Math.PI/5,tick=Math.min(1,(t-.5)*2);
         const x=240+Math.cos(a)*(119+tick*23),y=198+Math.sin(a)*(91+tick*29);
-        if(i%2)icon(c,'star',x-4,y-4,10,i%3?'#bd8f59':'#8aab86');
+        if(i%2)icon(c,'star',x-4,y-4,10,rare?'#a371c4':i%3?'#bd8f59':'#8aab86');
         else ellipse(c,x,y,2.5,2.5,tint.deep);
       }
     }
     c.save();c.translate(240,190+16*(1-t));c.rotate((1-t)*-.12);c.scale(sx,1);
     if(t<.5)drawPack(c,assets.pack,0,0,167);
     else{
-      box(-102,-116,204,239,17,'#c8c7a9');
-      box(-104,-120,208,239,17,cream,'#7a8969');
-      box(-96,-112,192,223,13,null,'#d3d2b0');
-      left('Lv.'+item.level,-81,-93,14,tint.deep,700);
-      text(item.kind==='food'?'食物卡':'装饰卡',80,-93,13,muted,'right',600);
+      box(-102,-116,204,239,17,rare?'#bc9bce':'#c8c7a9');
+      box(-104,-120,208,239,17,rare?'#f9f1ff':cream,rare?'#966ab0':'#7a8969');
+      box(-96,-112,192,223,13,null,rare?'#cfa9e0':'#d3d2b0');
+      if(rare){
+        box(-84,-105,51,25,12,'#80549b');center('S 级',-58,-92,15,'#fff7ff',750);
+      }else left('Lv.'+item.level,-81,-93,14,tint.deep,700);
+      text(medicine?'道具卡':food?'食物卡':'装饰卡',80,-93,13,muted,'right',600);
       ellipse(c,0,-17,64,57,tint.light);
       drawShopItem(c,item.id,-65,-79,130);
       center(item.name,0,68,25,ink,700);
-      center(item.kind==='food'?'已放入厨房食材架':'已收进吉蛙的衣柜',0,94,13,muted);
+      center(medicine?'已放入仓库 · 中毒时取用':food?'已放入厨房食材架':'已收进吉蛙的衣柜',0,94,13,muted);
     }
     c.restore();
     buttonLabel('继续抽卡 · '+DRAW_COST+' 金币',141,347,198,true);
-    center(item.kind==='food'?'去喂吉蛙':'去衣柜试穿',240,409,15,muted);
-    footer([item.kind==='food'?'去喂食':'去试穿','继续抽卡','回商店']);
+    center(medicine?'去仓库查看':food?'去喂吉蛙':'去衣柜试穿',240,409,15,muted);
+    footer([medicine?'去仓库':food?'去喂食':'去试穿','继续抽卡','回商店']);
   }
   function wardrobe(g){
     awning(g,'吉蛙的衣柜');
-    const back=g.wardrobeFrom==='menu'?'回互动':'回商店';
+    const back=g.wardrobeFrom==='menu'?'回互动':g.wardrobeFrom==='warehouse'?'回仓库':'回商店';
     const items=wardrobeItems(g.save),selected=items[g.cursor]??items[0];
     const wearing=selected&&g.save.wardrobe[selected.slot]===selected.id;
     const preview=selected?{...g,save:{...g.save,wardrobe:{...g.save.wardrobe,[selected.slot]:selected.id}}}:g;
@@ -159,27 +162,44 @@ export function createShopView({c,box,text,food,status,footer,environment,assets
     footer(['下一件',selected?(wearing?'脱下':'穿戴'):back,back]);
   }
   function collection(g){
-    awning(g,'呱呱商店 · 奖池图鉴');
-    const lvl=shopLevel(g.save),cells=collectionCells(),current=CATALOG[g.cursor]??CATALOG[0];
-    for(let tier=1;tier<=3;tier++){
-      const y=77+(tier-1)*88,open=lvl>=tier,tint=tiers[tier];
-      box(19,y,76,76,13,open?tint.light:'#e3e2d4',open?null:'#c4c4b2');
-      center('Lv.'+tier,57,y+27,19,open?tint.deep:muted,750);center(open?'已开放':'未解锁',57,y+52,13,muted);
+    const warehouse=g.mode==='warehouse',current=CATALOG[g.cursor],save=g.save;
+    const missing=CATALOG.length-save.collected.length;
+    status(g,warehouse?'吉蛙仓库':'呱呱商店 · 奖池图鉴');
+    left('福袋奖品',18,62,24,ink,750);
+    left('已收集 '+save.collected.length+' / '+CATALOG.length+'　·　待解锁 '+missing,19,88,15,muted);
+    if(warehouse){
+      buttonLabel('自制点心架 ›',shelfButton.x,shelfButton.y,shelfButton.w,!current);
+    }else text('商店 Lv.'+shopLevel(save),460,66,17,muted,'right',650);
+    for(const {item,x,y,w,h} of collectionCells){
+      const found=save.collected.includes(item.id),rare=item.grade==='S',selected=item===current;
+      const border=selected?'#57733f':found?(rare?'#c1a3d2':'#bac7a2'):'#c9cebd';
+      box(x,y,w,h,12,found?(rare?'#f4e9fa':cream):'#e9ebe3',border);
+      if(selected)box(x+2,y+2,w-4,h-4,10,null,border);
+      (found?drawShopItem:drawLockedShopItem)(c,item.id,x+(w-57)/2,y-3,57);
+      if(rare){
+        box(x+5,y+5,18,18,7,found?'#89629f':'#d1d3cd');
+        center('S',x+14,y+14,12,found?'#fff6ff':'#5b6058',750);
+      }
+      center(item.name,x+w/2,y+54,15,found?ink:'#53594e',650);
+      const quantity=save.inventory[item.id]??0;
+      const state=!found?'待解锁':item.kind==='wear'?(save.wardrobe[item.slot]===item.id?'穿戴中':'已拥有'):'库存 ×'+quantity;
+      center(state,x+w/2,y+73,13,found?(rare?violet.deep:muted):'#676d63');
     }
-    for(const {item,x,y,w,h} of cells){
-      const open=g.save.collected.includes(item.id),sel=current===item;
-      box(x,y,w,h,11,sel?'#ecf3d3':cream,sel?'#628547':'#d1d0b3');
-      if(open)drawShopItem(c,item.id,x+(w-57)/2,y-2,57);
-      else icon(c,'lock',x+(w-25)/2,y+12,25,muted);
-      center(open?item.name:'未收录',x+w/2,y+61,13,open?ink:muted,sel?700:550);
+    const found=current&&save.collected.includes(current.id);
+    const detail=!current?'保留的饮料和点心都在这里。':found?current.desc:'Lv.'+current.level+' 周末福袋可抽取';
+    if(current?.grade==='S'){
+      box(23,389,64,29,12,'#e9dbf1');center('S 级',55,404,16,violet.deep,750);
+      left(detail,101,404,16,muted);
+    }else left(detail,22,404,16,muted);
+    let action='回商店';
+    if(warehouse){
+      if(!current)action='打开点心架';
+      else if(!found)action='看来源';
+      else if(current.kind==='wear')action='去试穿';
+      else if(current.kind==='food'&&save.inventory[current.id])action='取出喂食';
+      else action='查看';
     }
-    box(19,347,442,75,13,'#eef0dc','#c4caaa');
-    const owned=current.kind==='food'?(g.save.inventory[current.id]??0):g.save.owned.includes(current.id);
-    const found=g.save.collected.includes(current.id);
-    left(found?current.name:'未收录图鉴',34,369,18,ink,700);
-    text(lvl<current.level?'累计 '+LEVEL_POINTS[current.level-1]+' 个任务解锁':!found?'抽到后收录':current.kind==='food'?'已收录 · 库存 ×'+owned:'已收录',445,369,14,tiers[current.level].deep,'right',650);
-    left(found?current.desc:'从这一等级的福袋中抽到它，即可打开图鉴。',34,399,14,muted);
-    footer(['下一张','回商店','回商店']);
+    footer(['下一件',action,warehouse?'回互动':'回商店']);
   }
   return {draw(g){if(g.mode==='shop')shop(g);else if(g.mode==='wardrobe')wardrobe(g);else collection(g);}};
 }

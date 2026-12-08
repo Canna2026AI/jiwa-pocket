@@ -3,7 +3,7 @@ export {isHungry};
 import {newPond,startCharge,releaseJump,cancelCharge,stepPond} from './pond.js';
 import {townRoute,routeLength,startMeal as beginFeeding,PREP_END,REACH_MOUTH} from './movement.js';
 export {beginFeeding};
-import {CATALOG, DRAW_COST, MEALS, PRODUCTS, drawPool, getFeedMenu, itemById, shopLevel, wardrobeItems} from './shop-catalog.js';
+import {CATALOG, DRAW_COST, S_CHANCE, ANTIDOTE_ID, MEALS, PRODUCTS, drawPool, getFeedMenu, itemById, shopLevel, wardrobeItems} from './shop-catalog.js';
 export {MEALS, CATALOG as GOODS} from './shop-catalog.js';
 export const MAKE_PRESSES=6;
 export const DAWN_SECONDS=2.6;
@@ -40,9 +40,9 @@ export function createGame(raw, options={}) {
  const owned=CATALOG.filter(item => item.kind==='wear' && Array.isArray(v.owned) && v.owned.includes(item.id)).map(item=>item.id);
  const wardrobe=restoreWardrobe(v,owned);
  const inventory={};
- for (const meal of MEALS.filter(item=>item.stocked)) {
-  const qty=count(v.inventory?.[meal.id]);
-  if (qty>0) inventory[meal.id]=qty;
+ for (const item of [...MEALS.filter(meal=>meal.stocked), itemById(ANTIDOTE_ID)]) {
+  const qty=count(v.inventory?.[item.id]);
+  if (qty>0) inventory[item.id]=qty;
  }
  const known=new Set([...(Array.isArray(v.collected)?v.collected:[]),...owned,...Object.keys(inventory)]);
  const collected=CATALOG.filter(item=>known.has(item.id)).map(item=>item.id);
@@ -51,7 +51,7 @@ export function createGame(raw, options={}) {
  const save={
   appetite:appetiteDay(v.appetite,now,options.random),lastFedAt:num(v.lastFedAt,0,0,now),
   restPhase:['sleep','waking'].includes(v.restPhase)?v.restPhase:null,
-  pendingDish:Number.isInteger(v.pendingDish)&&PRODUCTS[v.pendingDish]?v.pendingDish:null,adopted:v.adopted===true, poisoned:v.poisoned===true, coins:count(v.coins,80), energy:num(v.energy,78,0,100),
+  pendingDish:Number.isInteger(v.pendingDish)&&PRODUCTS[v.pendingDish]?v.pendingDish:null,adopted:v.adopted===true||(v.adopted===undefined&&Number.isFinite(v.created)), poisoned:v.poisoned===true, coins:count(v.coins,80), energy:num(v.energy,78,0,100),
   hunger:num(v.hunger,72,0,100), happy:num(v.happy,86,0,100), unlocked:num(v.unlocked,1,1,3)|0,
   meetings:Object.fromEntries(Object.entries(v.meetings??{}).filter(([id,time])=>/^[a-f0-9-]{36}$/.test(id)&&Number.isFinite(time)&&time>now-3*86400000)),
   completed, taskPoints:count(v.taskPoints,completed), pondProgress:count(v.pondProgress)%4,
@@ -65,7 +65,7 @@ export function createGame(raw, options={}) {
 }
 export function serialize(g){return JSON.stringify(g.save);}
 export function go(g,mode,cursor=0){
- if(mode==='wardrobe')g.wardrobeFrom=g.mode==='menu'?'menu':'shop';
+ if(mode==='wardrobe')g.wardrobeFrom=['menu','warehouse'].includes(g.mode)?g.mode:'shop';
  if(mode==='orders'&&g.save.pendingDish!==null){g.order=g.save.pendingDish;g.stars=3;g.reward=RECIPES[g.order].reward;mode='result';}
  if(g.mode==='feed'&&mode!=='feed'){g.feedPhase='idle';g.feedTime=0;g.feedItemId=null;}
  if(g.mode==='shop')g.shopReceipt=null;
@@ -108,10 +108,11 @@ function finish(g){
 export function drawCard(g, random=Math.random) {
  if (!g.powered || g.paused || g.mode!=='shop') return;
  if (g.save.coins<DRAW_COST) { say(g,'金币不足，卖出订单或跳上荷叶可赚金币。'); return; }
- const pool=drawPool(g.save);
+ const rare=random()>=1-S_CHANCE;
+ const pool=drawPool(g.save).filter(item=>(item.grade==='S')===rare);
  const item=pool[Math.floor(random()*pool.length)];
  g.save.coins-=DRAW_COST;
- if (item.kind==='food') g.save.inventory[item.id]=(g.save.inventory[item.id]??0)+1;
+ if (item.kind!=='wear') g.save.inventory[item.id]=(g.save.inventory[item.id]??0)+1;
  else g.save.owned.push(item.id);
  if(!g.save.collected.includes(item.id))g.save.collected.push(item.id);
  g.shopReceipt=item;
@@ -133,6 +134,7 @@ function toggleWear(g) {
 
 function openReward(g) {
  const item=g.shopReceipt;
+ if(item.kind==='medicine'){go(g,'warehouse',CATALOG.indexOf(item));return;}
  const food=item.kind==='food';
  const list=food?getFeedMenu(g.save):wardrobeItems(g.save);
  go(g,food?'feed':'wardrobe',list.findIndex(entry=>entry.id===item.id));
@@ -174,7 +176,12 @@ export function input(g,key){
   if(g.mode==='park'&&['splash','failed'].includes(g.pond.phase)){
    g.townNode='square';go(g,'map');return;
   }
-  if(g.mode==='wardrobe'){go(g,g.wardrobeFrom,g.wardrobeFrom==='menu'?7:1);return;}
+  if(g.mode==='wardrobe'){
+   const item=wardrobeItems(g.save)[g.cursor];
+   const back=g.wardrobeFrom==='warehouse'?CATALOG.indexOf(item):g.wardrobeFrom==='menu'?7:1;
+   go(g,g.wardrobeFrom,back);return;
+  }
+  if(g.mode==='pantry'){go(g,'warehouse',CATALOG.length);return;}
   if(g.mode==='warehouse'){go(g,'menu',8);return;}
   if(g.mode==='collection'){go(g,'shop',2);return;}
   if(g.mode==='home'){say(g,'已经到家啦，呱。');return;}
@@ -193,7 +200,7 @@ export function input(g,key){
   if(key==='a'||key==='previous'){
    g.menuTarget+=key==='a'?1:-1;g.cursor=(g.menuTarget%MENU.length+MENU.length)%MENU.length;
   }
-  if(key==='b')go(g,MENU_MODES[g.cursor]);return;
+  if(key==='b'){const mode=MENU_MODES[g.cursor];go(g,mode,mode==='warehouse'?CATALOG.length:0);}return;
  }
  if(g.mode==='map'){
   if(key==='a')g.cursor=(g.cursor+1)%4;
@@ -231,6 +238,23 @@ export function input(g,key){
   awardTask(g,kept?0:g.reward,kept?product.name+'已入仓':'卖出啦！');return;
  }
  if(g.mode==='warehouse'){
+  if(key==='a')g.cursor=(g.cursor+1)%(CATALOG.length+1);
+  if(key==='b'){
+   const item=CATALOG[g.cursor];
+   if(!item){go(g,'pantry');return;}
+   if(!g.save.collected.includes(item.id)){say(g,'在 Lv.'+item.level+' 周末福袋中抽取');return;}
+   if(item.kind==='wear'){
+    go(g,'wardrobe',wardrobeItems(g.save).findIndex(entry=>entry.id===item.id));
+   }else if(item.kind==='medicine'){say(g,item.desc);}
+   else{
+    const i=getFeedMenu(g.save).findIndex(entry=>entry.id===item.id);
+    if(i<0)say(g,'已收集，库存用完啦。');
+    else{go(g,'feed',i);beginFeeding(g);}
+   }
+  }
+  return;
+ }
+ if(g.mode==='pantry'){
   if(key==='a')g.cursor=(g.cursor+1)%PRODUCTS.length;
   if(key==='b'){
    const product=PRODUCTS[g.cursor],i=getFeedMenu(g.save).findIndex(m=>m.id===product.id);
@@ -291,6 +315,11 @@ export function tick(g,dt,now=Date.now()){
   if(g.save.pondProgress===0)g.save.taskPoints++;
  }
  if(g.mode==='poisoned'&&g.antidotePhase==='drinking'&&g.modeTime>=ANTIDOTE_SECONDS){
+  if(g.save.inventory[ANTIDOTE_ID]>0){
+   g.save.inventory[ANTIDOTE_ID]--;
+   if(!g.save.inventory[ANTIDOTE_ID])delete g.save.inventory[ANTIDOTE_ID];
+   g.save.happy=clamp(g.save.happy+itemById(ANTIDOTE_ID).happy,0,100);
+  }
   g.save.poisoned=false;g.dirty=true;g.antidotePhase='waiting';
   go(g,'home',1);say(g,isHungry(g.save)?'好多了，肚子也饿啦。':g.save.scene==='night'?'好多了，有点困了。':'好多了，接着看书。');
  }

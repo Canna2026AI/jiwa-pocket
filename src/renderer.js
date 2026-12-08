@@ -4,7 +4,8 @@ import {drawAdoption} from './adoption.js';
 import {drawMeeting} from './meeting-view.js';
 import {drawPond} from './pond-view.js';
 import {createShopView} from './shop-view.js';
-import {shopLevel,CATALOG,PRODUCTS} from './shop-catalog.js';
+import {drawShopItem} from './shop-art.js';
+import {shopLevel,CATALOG,PRODUCTS,ANTIDOTE_ID} from './shop-catalog.js';
 import {drawCharacter,referencePose} from './character.js';
 import {walkPosition} from './movement.js';
 import {drawFeeding} from './feeding-view.js';
@@ -133,7 +134,7 @@ export function createRenderer(canvas,assets){
   box(24,327,208,63,16,'#e2edc5','#8fa669');box(248,327,208,63,16,'#fff6db','#c2b98e');
   text('卖出 · '+g.reward+' 金币',128,359,20,C.ink,'center',700);text('保留到仓库',352,359,20,C.ink,'center',650);
   footer(['卖出','保留','']);
- }else if(g.mode==='warehouse'){
+ }else if(g.mode==='pantry'){
   status(g,'成品仓库');heading('做好的点心');
   PRODUCTS.forEach((product,i)=>{
    const y=102+i*82,n=g.save.inventory[product.id]??0;
@@ -142,7 +143,7 @@ export function createRenderer(canvas,assets){
   });
   text('制作后选择「保留」，就会放在这里。',240,386,16,C.muted,'center');
   footer(['下一份','取出喂食','返回']);
- }else if(['shop','wardrobe','collection'].includes(g.mode)){
+ }else if(['shop','wardrobe','collection','warehouse'].includes(g.mode)){
   shopView.draw(g);
  }else if(g.mode==='feed'){
   drawFeeding(g,{c,assets,box,text,food,pose,environment,status,footer});
@@ -172,17 +173,19 @@ export function createRenderer(canvas,assets){
   status(g,'清晨');footer(['','起床中…','']);
  }else if(g.mode==='poisoned'){
   room(g);status(g,'毒蘑菇 · 吉蛙中毒了');
+  const rare=g.save.inventory[ANTIDOTE_ID]>0;
+  const bottle=(x,y,size)=>rare?drawShopItem(c,ANTIDOTE_ID,x,y,size):c.drawImage(assets.antidote,x,y,size,size);
   if(g.antidotePhase==='waiting'){
    footer(['','取解药','']);
   }else if(g.antidotePhase==='ready'){
-   const {x,y,w,h}=antidoteCard;box(x,y,w,h,17,'#f3ffdb','#71954e');
-   c.drawImage(assets.antidote,x+15,y+6,54,54);text('喂解药',x+122,y+34,20,C.ink,'center',650);
+   const {x,y,w,h}=antidoteCard;box(x,y,w,h,17,rare?'#f5eafa':'#f3ffdb',rare?'#976bad':'#71954e');
+   bottle(x+15,y+6,54);text(rare?'月露解药':'喂解药',x+122,y+34,20,C.ink,'center',650);
    footer(['','确认解毒','']);
   }else{
    const t=Math.min(1,g.modeTime/ANTIDOTE_SECONDS),reach=Math.min(1,t/.48);
    const x=220+188*reach,y=373-106*reach-35*Math.sin(reach*Math.PI);
    c.save();c.globalAlpha=Math.min(1,(1-t)/.18);c.translate(x,y);c.rotate(reach*1.1);
-   c.drawImage(assets.antidote,-22,-30,44,49);c.restore();
+   bottle(-22,-30,46);c.restore();
    if(t>.45&&t<.88){
     const drop=(t-.45)/.43;
     c.fillStyle='#8feabc';c.beginPath();c.arc(424+10*drop,260+26*drop,4*(1-.55*drop),0,Math.PI*2);c.fill();

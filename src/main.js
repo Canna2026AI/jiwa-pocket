@@ -42,7 +42,7 @@ const soundtrack=createSoundtrack();
 const volume=document.querySelector('#volume-range'),volumePanel=document.querySelector('#volume-panel'),volumeToggle=document.querySelector('#volume-toggle'),soundButton=document.querySelector('#sound');
 const adoption=createAdoption(g,{save:persist,sound:soundtrack});
 const meet=createMeeting(g,{storageKey,persist,render,onSound:s=>soundtrack.chime(s)});
-if(!g.save.adopted)adoption.begin('adopt');
+if(!g.save.adopted)adoption.begin();
 let last=performance.now(),lastSaved=0;
 function beep(key){soundtrack.beep(key);}
 function persist(){try{localStorage.setItem(storageKey,serialize(g));g.dirty=false;}catch{}}
@@ -50,8 +50,7 @@ function syncPondSound(){soundtrack.pond(g.powered&&!g.paused&&!document.hidden?
 function render(){canvas.classList.toggle('card-swipe',g.mode==='menu'&&!g.boot);adoption.sync();soundtrack.setCinematic(!!g.boot);renderer.draw(g);soundtrack.setActive(g.powered&&!g.paused&&!document.hidden);syncPondSound();document.querySelector('#power').classList.toggle('off',!g.powered);document.querySelector('#power').setAttribute('aria-label',g.powered?'关机':'开机');document.querySelector('#day').textContent=String(g.save.day).padStart(2,'0');document.querySelectorAll('#model-photo,#capture,#snapshot,#screen-photo').forEach(b=>{b.disabled=!!g.meet;});document.querySelectorAll('[data-readopt]').forEach(b=>{b.disabled=!!g.meet||g.paused;});document.querySelectorAll('[data-rest]').forEach(b=>{b.disabled=!!g.boot||!g.powered||g.paused||g.mode==='poisoned'||g.mode==='meeting';b.disabled||=g.mode==='waking';b.textContent=g.mode==='waking'?'天亮中':g.mode==='sleep'?'确认起床':isHungry(g.save)?'喂食':'睡觉';});document.querySelectorAll('[data-scene]').forEach(b=>{b.disabled=!!g.boot||!!g.save.restPhase||g.mode==='meeting';const active=b.dataset.scene===g.save.scene;b.classList.toggle('active',active);b.setAttribute('aria-pressed',String(active));});}
 function press(key){const prev=g.mode;
  if(key==='power'){
-  cancelHold();input(g,key);if(g.powered&&!g.boot)adoption.begin('power',true);
-  adoption.sync();render();return;
+  cancelHold();input(g,key);render();return;
  }
  if(g.boot&&g.powered&&!g.paused){adoption.key(key);render();return;}
  if(prev==='meeting'&&['a','b','c'].includes(key)&&g.powered&&!g.paused){meet.key(key);beep(key);render();return;}
@@ -117,7 +116,7 @@ renderAudio();
 document.querySelectorAll('[data-readopt]').forEach(b=>b.addEventListener('click',()=>{
  if(g.meet||g.paused)return;
  cancelHold();g.powered=true;go(g,g.save.poisoned?'poisoned':'home',1);
- g.save.adopted=false;persist();soundtrack.unlock();adoption.begin('adopt',true);render();
+ g.save.adopted=false;persist();soundtrack.unlock();adoption.begin(true);render();
 }));
 document.addEventListener('pointerdown',()=>soundtrack.unlock(),{once:true});document.addEventListener('keydown',()=>soundtrack.unlock(),{once:true});
 document.querySelector('#power').addEventListener('click',()=>press('power'));
@@ -142,7 +141,7 @@ function handleGamePoint(x,y){
   return;
  }
  if(y>=438){const index=Math.min(2,Math.floor(x/160));if(g.mode==='home'){g.cursor=index;press('b');}else press(['a','b','c'][index]);}
- else if(['shop','wardrobe','collection'].includes(g.mode)){
+ else if(['shop','wardrobe','collection','warehouse'].includes(g.mode)){
   const hit=shopPoint(g,x,y);
   if(!hit)return;
   if(Number.isInteger(hit.cursor))g.cursor=hit.cursor;
@@ -154,7 +153,7 @@ function handleGamePoint(x,y){
   if(hit.type==='select'){g.cursor=hit.index;if(hit.serve)press('b');else render();}
   if(hit.type==='serve'){beginFeeding(g,hit.point);persist();render();}
  }
- else if(g.mode==='warehouse'&&x>=22&&x<=458&&y>=102&&y<348){
+ else if(g.mode==='pantry'&&x>=22&&x<=458&&y>=102&&y<348){
   const i=Math.floor((y-102)/82);if((y-102)%82<70){g.cursor=i;press('b');}
  }
  else if(g.mode==='result'&&y>=327&&y<=390&&x>=24&&x<=456){press(x<240?'a':'b');}
@@ -233,7 +232,7 @@ function stepGame(dt){
  if(g.dirty&&(restPhase!==g.save.restPhase||poisoned!==g.save.poisoned||pondProgress!==g.save.pondProgress||(!fed&&g.feedRewarded)))persist();
 }
 function frame(now){const elapsed=(now-last)/1000;const dt=g.meet||g.boot||g.mode==='waking'?elapsed:Math.min(.1,elapsed);last=now;if(!document.hidden)stepGame(dt);if(g.dirty&&now-lastSaved>1000){persist();lastSaved=now;}render();requestAnimationFrame(frame);}
-window.render_game_to_text=()=>JSON.stringify({mode:g.mode,powered:g.powered,paused:g.paused,cursor:g.cursor,cardPosition:g.mode==='menu'?g.menuAt:null,restPhase:g.save.restPhase,dawn:g.mode==='waking'?g.modeTime:null,scene:g.save.scene,coins:g.save.coins,shopLevel:shopLevel(g.save),taskPoints:g.save.taskPoints,collected:g.save.collected,showcase:g.save.showcase,inventory:g.save.inventory,wardrobe:g.save.wardrobe,owned:g.save.owned,shopReceipt:g.shopReceipt?.id??null,feedMenu:getFeedMenu(g.save).map(item=>item.id),unlocked:g.save.unlocked,completed:g.save.completed,outfit:g.save.outfit,order:g.order,selected:g.selected,shakes:g.shakes,stars:g.stars,reward:g.reward,energy:Math.round(g.save.energy),hunger:Math.round(g.save.hunger),happy:Math.round(g.save.happy),photos:g.album.length,feedPhase:g.feedPhase,feedTime:g.feedTime,feedFood:g.feedFood,volume:soundtrack.level,adoption:g.boot?{phase:g.boot.phase,kind:g.boot.kind,time:g.boot.video.currentTime,sourceAudio:!g.boot.video.muted,fallback:g.boot.fallback}:null,adopted:g.save.adopted,meeting:g.meet?{phase:g.meet.phase,side:g.meet.side,seconds:g.meet.time}:null,musicEnabled:soundtrack.enabled,musicPlaying:soundtrack.playing,screenSquare:true,roomPose:roomPose(g),poisoned:g.save.poisoned,antidotePhase:g.mode==='poisoned'?g.antidotePhase:null,walk:['travel','map'].includes(g.mode)?walkPosition(g):null,feedFrom:g.feedFrom,foodPoint:g.mode==='feed'&&g.feedPhase!=='idle'?foodFlight(g):null,view:wantedView,clock:g.clock,jumps:g.jumps,pondProgress:g.save.pondProgress,pond:g.pond?{phase:g.pond.phase,steps:g.pond.steps,charge:g.pond.charge,range:jumpRange(g.pond)}:null,preview:preview?.getState()??{active:false,webgl:false},toast:g.toastTime>0?g.toast:'',coordinates:'canvas 480x480; origin top left, x right, y down. Menus use cyclic A selection, B confirm, C back.'});
+window.render_game_to_text=()=>JSON.stringify({mode:g.mode,powered:g.powered,paused:g.paused,cursor:g.cursor,cardPosition:g.mode==='menu'?g.menuAt:null,restPhase:g.save.restPhase,dawn:g.mode==='waking'?g.modeTime:null,scene:g.save.scene,coins:g.save.coins,shopLevel:shopLevel(g.save),taskPoints:g.save.taskPoints,collected:g.save.collected,showcase:g.save.showcase,inventory:g.save.inventory,wardrobe:g.save.wardrobe,owned:g.save.owned,shopReceipt:g.shopReceipt?.id??null,prizeGrade:g.shopReceipt?.grade??null,feedMenu:getFeedMenu(g.save).map(item=>item.id),unlocked:g.save.unlocked,completed:g.save.completed,outfit:g.save.outfit,order:g.order,selected:g.selected,shakes:g.shakes,stars:g.stars,reward:g.reward,energy:Math.round(g.save.energy),hunger:Math.round(g.save.hunger),happy:Math.round(g.save.happy),photos:g.album.length,feedPhase:g.feedPhase,feedTime:g.feedTime,feedFood:g.feedFood,volume:soundtrack.level,adoption:g.boot?{phase:g.boot.phase,kind:g.boot.kind,time:g.boot.video.currentTime,sourceAudio:!g.boot.video.muted,fallback:g.boot.fallback}:null,adopted:g.save.adopted,meeting:g.meet?{phase:g.meet.phase,side:g.meet.side,seconds:g.meet.time}:null,musicEnabled:soundtrack.enabled,musicPlaying:soundtrack.playing,screenSquare:true,roomPose:roomPose(g),poisoned:g.save.poisoned,antidotePhase:g.mode==='poisoned'?g.antidotePhase:null,walk:['travel','map'].includes(g.mode)?walkPosition(g):null,feedFrom:g.feedFrom,foodPoint:g.mode==='feed'&&g.feedPhase!=='idle'?foodFlight(g):null,view:wantedView,clock:g.clock,jumps:g.jumps,pondProgress:g.save.pondProgress,pond:g.pond?{phase:g.pond.phase,steps:g.pond.steps,charge:g.pond.charge,range:jumpRange(g.pond)}:null,preview:preview?.getState()??{active:false,webgl:false},toast:g.toastTime>0?g.toast:'',coordinates:'canvas 480x480; origin top left, x right, y down. Menus use cyclic A selection, B confirm, C back.'});
 window.advanceTime=ms=>{for(let t=0;t<ms;t+=1000/60)stepGame(Math.min(1000/60,ms-t)/1000);render();};
 render();requestAnimationFrame(frame);
 

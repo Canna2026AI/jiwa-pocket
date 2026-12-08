@@ -63,10 +63,14 @@ function garment(c,id,kind,size){
   c.restore();
 }
 function hat(c,id,anchors,size){
-  if(id!=='leaf-hat'&&id!=='berry-beret')return;
+  if(!['leaf-hat','berry-beret','violet-bow','moon-crown'].includes(id))return;
   const [left,,right,,crown]=anchors,span=(right-left)*.98*size/172;
   const x=(left+(right-left)*.51)*size/172,y=crown*size/172;
-  c.save();c.translate(x,y);c.rotate(-.085);drawShopItem(c,id,-span*.52,-span*.52,span);c.restore();
+  c.save();c.translate(x,y);c.rotate(-.085);
+  if(id==='violet-bow')drawShopItem(c,id,-span*.58,-span*.17,span*.54);
+  else if(id==='moon-crown')drawShopItem(c,id,-span*.39,-span*.54,span*.76);
+  else drawShopItem(c,id,-span*.52,-span*.52,span);
+  c.restore();
 }
 
 function sheetMask(c,anchors,size){

@@ -90,8 +90,48 @@ function drawMask(c){
   oval(c,26,39,7,11,'#a4cf77',ink,2);oval(c,77,36,7,11,'#a4cf77',ink,2);
   oval(c,51,55,7,4,'#a4cf77',ink,1.8);oval(c,51,71,16,4,'#a4cf77',ink,1.8);
 }
-const icons={'sheet-mask':drawMask,'honey-toast':drawToast,'berry-milk':drawMilk,'pumpkin-soup':drawSoup,headphones:drawHeadphones,'leaf-hat':drawLeafHat,'berry-beret':drawBeret,apron:drawApron,raincoat:drawRaincoat};
+function drawAntidote(c){
+  const edge='#564263';
+  paint(c,'M39 18 L61 18 L60 37 C64 43 84 51 82 69 C81 86 66 91 50 91 C32 91 18 84 18 67 C18 51 36 44 40 36 Z','#eee6f7',edge,3);
+  paint(c,'M24 63 Q34 56 49 62 T76 61 Q84 86 51 86 Q21 86 24 63Z','#ae87cf',edge,2);
+  paint(c,'M38 19 L36 9 Q49 5 64 10 L62 19 Z','#c8a174',edge);
+  paint(c,'M37 21 Q47 18 63 21 L63 26 Q49 30 37 26Z','#c0abd3',edge);
+  paint(c,'M48 49 Q51 60 61 62 Q51 65 48 75 Q46 65 36 62 Q46 59 48 49Z','#ffebad','#795678',1.6);
+  paint(c,'M30 56 Q33 49 40 46',null,'#fffaf8',3.5);
+}
+function drawBow(c){
+  const edge='#594566';
+  paint(c,'M16 68 L74 42 Q83 40 83 44 L25 76 Q16 79 16 68Z','#d8b574',edge);
+  paint(c,'M47 46 Q28 21 15 23 Q6 39 17 58 Q27 66 46 52 Q54 70 66 62 L62 49 Q78 57 88 49 Q97 33 86 16 Q70 12 52 39Z','#b996d5',edge,3);
+  paint(c,'M16 32 Q33 35 44 45 M59 43 Q74 35 83 34',null,'#8a69a8',2.5);
+  paint(c,'M44 40 Q50 34 57 39 L60 48 Q55 55 48 54Z','#f2cd85',edge,2);
+}
+function drawCrown(c){
+  const edge='#644c70';
+  paint(c,'M15 36 L36 50 L48 26 L64 48 L85 30 L76 72 Q51 86 23 75 Z','#bd9fdb',edge,3);
+  paint(c,'M21 66 Q50 74 79 62 L76 73 Q48 85 24 75 Z','#f3d58d',edge);
+  paint(c,'M56 14 C44 12 38 25 46 32 Q55 38 64 27 Q51 31 51 22 Q50 17 56 14Z','#f6d989',edge,1.8);
+  for(const [x,y,s] of [[15,35,5],[84,29,5],[50,55,7]]){
+   c.save();c.translate(x,y);c.scale(s,s);paint(c,'M0 -1.1 L.3 -.3 L1 .05 L.29 .35 L0 1.08 L-.31 .34 L-1 0 L-.3 -.32Z','#ffeda6',edge,.26);c.restore();
+  }
+}
+const icons={'moon-antidote':drawAntidote,'violet-bow':drawBow,'moon-crown':drawCrown,'sheet-mask':drawMask,'honey-toast':drawToast,'berry-milk':drawMilk,'pumpkin-soup':drawSoup,headphones:drawHeadphones,'leaf-hat':drawLeafHat,'berry-beret':drawBeret,apron:drawApron,raincoat:drawRaincoat};
 export function drawShopItem(c,id,x,y,size){
   const icon=icons[id];if(!icon)return;
   c.save();c.translate(x,y);c.scale(size/100,size/100);c.lineJoin='round';c.lineCap='round';icon(c);c.restore();
+}
+
+const lockedIcons=new Map();
+export function drawLockedShopItem(c,id,x,y,size){
+  if(!lockedIcons.has(id)){
+    const tile=document.createElement('canvas');tile.width=128;tile.height=128;
+    const ctx=tile.getContext('2d');drawShopItem(ctx,id,0,0,128);
+    const pixels=ctx.getImageData(0,0,128,128),rgba=pixels.data;
+    for(let i=0;i<rgba.length;i+=4){
+      const grey=55+.72*(.2126*rgba[i]+.7152*rgba[i+1]+.0722*rgba[i+2]);
+      rgba[i]=grey;rgba[i+1]=grey;rgba[i+2]=grey;
+    }
+    ctx.putImageData(pixels,0,0);lockedIcons.set(id,tile);
+  }
+  c.drawImage(lockedIcons.get(id),x,y,size,size);
 }

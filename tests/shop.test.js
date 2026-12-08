@@ -12,10 +12,12 @@ function land(g){
 }
 
 function drawItem(g,id) {
- const pool=drawPool(g.save);
+ const rare=CATALOG.find(item=>item.id===id).grade==='S';
+ const pool=drawPool(g.save).filter(item=>(item.grade==='S')===rare);
  const index=pool.findIndex(item=>item.id===id);
  assert.notEqual(index,-1,'requested test item should be drawable');
- return drawCard(g,()=>(index+.5)/pool.length);
+ const rolls=[rare ? .95 : .3, (index+.5)/pool.length];
+ return drawCard(g,()=>rolls.shift());
 }
 
 test('showcase gives access to all levels while growth starts with just the first pool',()=>{
@@ -24,7 +26,7 @@ test('showcase gives access to all levels while growth starts with just the firs
  assert.equal(shopLevel(showcase),3);
  assert.equal(drawPool(showcase).length,CATALOG.length);
  assert.equal(shopLevel(gameplay.save),1);
- assert.deepEqual(drawPool(gameplay.save).map(item=>item.level),[1,1,1]);
+ assert.deepEqual(drawPool(gameplay.save).map(item=>item.level),[1,1,1,1]);
  assert.equal(shopLevel(createGame(serialize(gameplay)).save),1);
  assert.equal(gameplay.save.unlocked,1);
 });
@@ -160,7 +162,8 @@ test('retain a finished order once, reload the warehouse and feed it without cha
  const done=createGame(serialize(g));assert.equal(done.mode,'result');input(done,'b');
  assert.equal(done.save.coins,80);assert.equal(done.save.taskPoints,1);
  assert.equal(done.save.inventory['made-cake'],1);
- const stored=createGame(serialize(done));go(stored,'warehouse',1);input(stored,'b');
+ const stored=createGame(serialize(done));go(stored,'menu',8);input(stored,'b');input(stored,'b');
+ assert.equal(stored.mode,'pantry');input(stored,'a');input(stored,'b');
  assert.equal(stored.feedItemId,'made-cake');tick(stored,4.7);
  assert.equal(stored.save.inventory['made-cake'],undefined);
  assert.deepEqual(stored.save.collected,[]);
@@ -178,4 +181,52 @@ test('interactive wardrobe returns to the same list row and keeps mask and headp
  input(g,'b');input(g,'a');input(g,'b');input(g,'c');
  assert.equal(g.mode,'menu');assert.equal(g.cursor,7);
  assert.deepEqual(createGame(serialize(g)).save.wardrobe,{head:'headphones',body:null,face:'sheet-mask'});
+});
+
+test('one tenth of the roll range selects S prizes regardless of pool size',()=>{
+ for(const growth of [false,true]){
+  const g=createGame(JSON.stringify({coins:550}),{growth});go(g,'shop');
+  let rare=0;
+  for(let i=0;i<100;i++){
+   const rolls=[(i+.5)/100,.99],item=drawCard(g,()=>rolls.shift());
+   assert.ok(item.level<=shopLevel(g.save));
+   if(item.grade==='S')rare++;
+  }
+  assert.equal(rare,10);assert.equal(g.save.coins,50);
+  assert.equal(new Set(g.save.owned).size,g.save.owned.length);
+  assert.ok(g.save.inventory['moon-antidote']>0);
+ }
+});
+
+test('S antidotes stack, survive reload and are spent once after recovery',()=>{
+ const g=createGame(JSON.stringify({happy:40}));go(g,'shop');
+ drawItem(g,'moon-antidote');drawItem(g,'moon-antidote');input(g,'a');
+ assert.equal(g.mode,'warehouse');assert.equal(CATALOG[g.cursor].id,'moon-antidote');
+ let cured=createGame(serialize(g));assert.equal(cured.save.inventory['moon-antidote'],2);
+ for(const left of [1,0]){
+  cured.save.poisoned=true;go(cured,'poisoned');input(cured,'b');input(cured,'b');tick(cured,.6);
+  assert.equal(cured.save.inventory['moon-antidote'],left+1);
+  cured=createGame(serialize(cured));input(cured,'b');input(cured,'b');tick(cured,3);tick(cured,2);
+  assert.equal(cured.mode,'home');assert.equal(cured.save.inventory['moon-antidote']??0,left);
+ }
+ assert.equal(cured.save.happy,64);assert.ok(createGame(serialize(cured)).save.collected.includes('moon-antidote'));
+ cured.save.poisoned=true;go(cured,'poisoned');input(cured,'b');input(cured,'b');tick(cured,3);
+ assert.equal(cured.save.happy,64);assert.equal(cured.save.poisoned,false);
+});
+
+test('locked prizes cannot grant stock and rare accessories can be worn from the warehouse',()=>{
+ const g=createGame(JSON.stringify({coins:30}));
+ go(g,'warehouse',0);input(g,'b');assert.equal(g.mode,'warehouse');assert.deepEqual(g.save.inventory,{});
+ for(const id of ['violet-bow','moon-crown']){
+  go(g,'shop');drawItem(g,id);go(g,'warehouse',CATALOG.findIndex(item=>item.id===id));input(g,'b');
+  assert.equal(g.mode,'wardrobe');input(g,'b');input(g,'c');
+  assert.equal(g.mode,'warehouse');assert.equal(CATALOG[g.cursor].id,id);assert.equal(g.save.wardrobe.head,id);
+ }
+ const restored=createGame(serialize(g));
+ assert.deepEqual(restored.save.owned.sort(),['moon-crown','violet-bow']);assert.equal(restored.save.wardrobe.head,'moon-crown');
+});
+test('established saves skip adoption while new and unfinished adoptions retain it',()=>{
+ assert.equal(createGame().save.adopted,false);
+ for(const adopted of [true,false])assert.equal(createGame(JSON.stringify({created:1,adopted})).save.adopted,adopted);
+ assert.equal(createGame(JSON.stringify({created:1,coins:90})).save.adopted,true);
 });

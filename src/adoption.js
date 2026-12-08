@@ -2,15 +2,16 @@
 export function createAdoption(g,{save,sound}){
  const video=document.createElement('video');
  video.playsInline=true;video.setAttribute('playsinline','');video.preload='auto';
- video.muted=true;video.src='/assets/adoption.mp4';
+ video.muted=true;
  let generation=0,attempted=false;
  function play(){
   const run=generation;
   video.play().catch(()=>{if(run===generation&&g.boot&&video.paused&&!document.hidden&&g.powered&&!g.paused)g.boot.fallback=true;});
  }
- function begin(kind,gesture=false){
+ function begin(gesture=false){
+  if(!video.hasAttribute('src'))video.src='/assets/adoption.mp4';
   generation++;video.pause();video.currentTime=0;attempted=false;
-  g.boot={kind,phase:'movie',gesture,time:0,fallback:false,video};
+  g.boot={kind:'adopt',phase:'movie',gesture,time:0,fallback:false,video};
   sync();
  }
  function finish(){
@@ -19,7 +20,7 @@ export function createAdoption(g,{save,sound}){
  }
  function end(){
   if(!g.boot)return;
-  if(g.boot.gesture||g.boot.kind==='power'){finish();return;}
+  if(g.boot.gesture){finish();return;}
   g.boot.phase='ready';video.pause();
  }
  video.addEventListener('ended',end);
@@ -41,7 +42,7 @@ export function createAdoption(g,{save,sound}){
  function step(dt){
   const b=g.boot;if(!b||!g.powered||g.paused||document.hidden)return;
   b.time+=dt;
-  if(b.phase==='movie'&&(b.kind==='power'&&b.time>=1.8||b.fallback&&b.time>=3||b.time>23))end();
+  if(b.phase==='movie'&&((b.fallback&&b.time>=3)||b.time>23))end();
  }
  return {begin,step,key,sync};
 }
@@ -55,8 +56,7 @@ export function drawAdoption(g,{c,box,text,cover}){
   c.save();c.translate(240,240);c.scale(zoom,zoom);c.drawImage(cover,-240,-240,480,480);c.restore();
  }
  const shade=c.createLinearGradient(0,324,0,480);shade.addColorStop(0,'#10202a00');shade.addColorStop(1,'#10202ac9');c.fillStyle=shade;c.fillRect(0,324,480,156);
- if(b.kind==='power'){text('开机中…',240,431,20,'#fff9e6','center',650);}
- else if(b.phase==='ready'){
+ if(b.phase==='ready'){
   box(140,385,200,53,26,'#eef7bc');text('领养吉蛙',240,412,23,'#2d482e','center',700);
  }else{
   text('吉蛙来啦',27,403,29,'#fff9e4','left',700);
