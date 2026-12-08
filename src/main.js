@@ -1,3 +1,4 @@
+import {createCamera} from './jiwa-camera.js';
 import {createAdoption} from './adoption.js';
 import {bindCardSwipe,menuPoint} from './interaction-carousel.js';
 import {drawGuest} from './meeting-view.js';
@@ -41,18 +42,41 @@ const renderer=createRenderer(canvas,assets);
 const soundtrack=createSoundtrack();
 const volume=document.querySelector('#volume-range'),volumePanel=document.querySelector('#volume-panel'),volumeToggle=document.querySelector('#volume-toggle'),soundButton=document.querySelector('#sound');
 const adoption=createAdoption(g,{save:persist,sound:soundtrack});
+const phone=document.querySelector('#martube-app');
+const phoneUrl='/martube/index.html?jiwa=home&slot='+(growth?'growth':'showcase');
+phone.src=phoneUrl;
+function openApp(upload=true){
+ document.body.classList.add('app-open');
+ if(upload){
+  phone.contentWindow.postMessage({type:'jiwa-open-upload'},location.origin);
+  if(!phone.dataset.ready)phone.src=phoneUrl.replace('jiwa=home','jiwa=upload');
+ }
+ phone.focus();
+}
+phone.addEventListener('load',()=>{phone.dataset.ready='true';});
+document.querySelector('#app-switch').onclick=()=>openApp(false);
+document.querySelector('#close-app').onclick=()=>{document.body.classList.remove('app-open');canvas.focus();};
+const camera=createCamera({g,assets,render,notify:msg=>say(g,msg),openApp,showPhoto});
+g.camera=camera;camera.startAlbum();
 const meet=createMeeting(g,{storageKey,persist,render,onSound:s=>soundtrack.chime(s)});
 if(!g.save.adopted)adoption.begin();
 let last=performance.now(),lastSaved=0;
 function beep(key){soundtrack.beep(key);}
 function persist(){try{localStorage.setItem(storageKey,serialize(g));g.dirty=false;}catch{}}
 function syncPondSound(){soundtrack.pond(g.powered&&!g.paused&&!document.hidden?g.pond:null);}
-function render(){canvas.classList.toggle('card-swipe',g.mode==='menu'&&!g.boot);adoption.sync();soundtrack.setCinematic(!!g.boot);renderer.draw(g);soundtrack.setActive(g.powered&&!g.paused&&!document.hidden);syncPondSound();document.querySelector('#power').classList.toggle('off',!g.powered);document.querySelector('#power').setAttribute('aria-label',g.powered?'关机':'开机');document.querySelector('#day').textContent=String(g.save.day).padStart(2,'0');document.querySelectorAll('#model-photo,#capture,#snapshot,#screen-photo').forEach(b=>{b.disabled=!!g.meet;});document.querySelectorAll('[data-readopt]').forEach(b=>{b.disabled=!!g.meet||g.paused;});document.querySelectorAll('[data-rest]').forEach(b=>{b.disabled=!!g.boot||!g.powered||g.paused||g.mode==='poisoned'||g.mode==='meeting';b.disabled||=g.mode==='waking';b.textContent=g.mode==='waking'?'天亮中':g.mode==='sleep'?'确认起床':isHungry(g.save)?'喂食':'睡觉';});document.querySelectorAll('[data-scene]').forEach(b=>{b.disabled=!!g.boot||!!g.save.restPhase||g.mode==='meeting';const active=b.dataset.scene===g.save.scene;b.classList.toggle('active',active);b.setAttribute('aria-pressed',String(active));});}
+function render(){
+ const canUse=g.mode==='camera'&&g.powered&&!g.boot&&!document.hidden;
+ if(canUse&&!camera.active)camera.enter();
+ else if(!canUse&&camera.active)camera.leave();
+ canvas.classList.toggle('card-swipe',g.mode==='menu'&&!g.boot);adoption.sync();soundtrack.setCinematic(!!g.boot);renderer.draw(g);soundtrack.setActive(g.powered&&!g.paused&&!document.hidden);syncPondSound();document.querySelector('#power').classList.toggle('off',!g.powered);document.querySelector('#power').setAttribute('aria-label',g.powered?'关机':'开机');document.querySelector('#day').textContent=String(g.save.day).padStart(2,'0');document.querySelectorAll('#model-photo,#capture,#snapshot,#screen-photo').forEach(b=>{b.disabled=!!g.meet;});document.querySelectorAll('[data-readopt]').forEach(b=>{b.disabled=!!g.meet||g.paused;});document.querySelectorAll('[data-rest]').forEach(b=>{b.disabled=!!g.boot||!g.powered||g.paused||g.mode==='poisoned'||g.mode==='meeting';b.disabled||=g.mode==='waking';b.textContent=g.mode==='waking'?'天亮中':g.mode==='sleep'?'确认起床':isHungry(g.save)?'喂食':'睡觉';});document.querySelectorAll('[data-scene]').forEach(b=>{b.disabled=!!g.boot||!!g.save.restPhase||g.mode==='meeting';const active=b.dataset.scene===g.save.scene;b.classList.toggle('active',active);b.setAttribute('aria-pressed',String(active));});}
 function press(key){const prev=g.mode;
  if(key==='power'){
   cancelHold();input(g,key);render();return;
  }
  if(g.boot&&g.powered&&!g.paused){adoption.key(key);render();return;}
+ if(prev==='camera'&&g.powered&&!g.paused&&['a','b'].includes(key)){
+  if(key==='a')camera.lens(true);else camera.shoot();return;
+ }
  if(prev==='meeting'&&['a','b','c'].includes(key)&&g.powered&&!g.paused){meet.key(key);beep(key);render();return;}
  if(key==='power'||(inPond()&&['a','c'].includes(key)))cancelHold();input(g,key);beep(key);if(['a','b','c'].includes(key)){const el=document.querySelector('#key-'+key);el.classList.add('pressed');setTimeout(()=>el.classList.remove('pressed'),100);}if(prev==='shake'&&['a','b'].includes(key)){device.classList.remove('shaking');void device.offsetWidth;device.classList.add('shaking');}if(prev==='album'&&g.mode==='album'&&g.powered&&!g.paused&&key==='b'&&g.album.length){showPhoto(photoSource(g.album[g.cursor%g.album.length]));}document.querySelector('#live-status').textContent=g.toastTime>0?g.toast:g.mode;persist();render();}
 let jumpSource=null,holdStarted=0;
@@ -82,6 +106,7 @@ function bindPhysicalButton(el,key){
  let timer=null,held=false,pondPress=false;
  el.addEventListener('pointerdown',e=>{
   if(!e.isPrimary||e.button!==0)return;
+  el.focus({preventScroll:true});
   e.preventDefault();el.setPointerCapture(e.pointerId);held=false;el.classList.add('pressed');
   pondPress=key==='b'&&startHold(el);
   if(key==='b'&&!pondPress)timer=setTimeout(()=>{held=true;press('power');},850);
@@ -124,14 +149,26 @@ for(const b of document.querySelectorAll('[data-scene]'))b.addEventListener('cli
 for(const button of document.querySelectorAll('[data-rest]'))button.addEventListener('click',()=>{
  if(g.mode==='sleep')press('b');else{requestSleep(g);persist();render();}
 });
-function capture(){if(!g.powered||g.paused||g.boot||g.meet)return;say(g,'');render();const data=canvas.toDataURL('image/png');const im=new Image();im.src=data;im.onload=()=>{g.album.unshift(im);g.album=g.album.slice(0,12);say(g,'拍好啦！已放入周末相册。');render();};showPhoto(data);}
+function capture(){
+ if(!g.powered||g.paused||g.boot||g.meet)return;
+ if(g.mode==='camera'){camera.shoot();return;}
+ say(g,'');render();camera.shoot(canvas);
+}
+function openCamera(){
+ if(!g.powered||g.paused||g.boot||g.meet)return;
+ if(g.mode==='camera'){camera.shoot();return;}
+ go(g,'camera');render();
+}
 function photoSource(image){return image.src||image.toDataURL('image/png');}
 function showPhoto(src){document.querySelector('#photo-preview').src=src;document.querySelector('#download-photo').href=src;dialog('#photo-dialog');}
-document.querySelector('#capture').addEventListener('click',capture);document.querySelector('#snapshot').addEventListener('click',capture);document.querySelector('#screen-photo').addEventListener('click',capture);
+document.querySelector('#capture').addEventListener('click',openCamera);document.querySelector('#snapshot').addEventListener('click',capture);document.querySelector('#screen-photo').addEventListener('click',capture);
 function handleGamePoint(x,y){
  if(!g.powered||g.paused)return;
  if(g.boot){adoption.key('b');render();return;}
  if(g.mode==='meeting'){meet.tap(x,y);render();return;}
+ if(g.mode==='camera'&&y<438){
+  if(x<=95&&y>=45&&y<=87)camera.pick();else if(y>84)press('b');return;
+ }
  if(g.mode==='menu'&&y<438){
   const key=menuPoint(x,y);if(key)press(key);return;
  }
@@ -221,7 +258,7 @@ window.addEventListener('keydown',e=>{
 });
 window.addEventListener('keyup',e=>{if(jumpSource===e.code){e.preventDefault();endHold(e.code);}});
 window.addEventListener('blur',cancelHold);
-document.addEventListener('visibilitychange',()=>{last=performance.now();adoption.sync();soundtrack.setActive(g.powered&&!g.paused&&!document.hidden);if(document.hidden){cancelHold();persist();}});
+document.addEventListener('visibilitychange',()=>{if(document.hidden&&camera.active)camera.leave();last=performance.now();adoption.sync();soundtrack.setActive(g.powered&&!g.paused&&!document.hidden);if(document.hidden){cancelHold();persist();}});
 window.addEventListener('pagehide',persist);
 function stepGame(dt){
  const {poisoned,pondProgress,restPhase}=g.save;
@@ -232,7 +269,7 @@ function stepGame(dt){
  if(g.dirty&&(restPhase!==g.save.restPhase||poisoned!==g.save.poisoned||pondProgress!==g.save.pondProgress||(!fed&&g.feedRewarded)))persist();
 }
 function frame(now){const elapsed=(now-last)/1000;const dt=g.meet||g.boot||g.mode==='waking'?elapsed:Math.min(.1,elapsed);last=now;if(!document.hidden)stepGame(dt);if(g.dirty&&now-lastSaved>1000){persist();lastSaved=now;}render();requestAnimationFrame(frame);}
-window.render_game_to_text=()=>JSON.stringify({mode:g.mode,powered:g.powered,paused:g.paused,cursor:g.cursor,cardPosition:g.mode==='menu'?g.menuAt:null,restPhase:g.save.restPhase,dawn:g.mode==='waking'?g.modeTime:null,scene:g.save.scene,coins:g.save.coins,shopLevel:shopLevel(g.save),taskPoints:g.save.taskPoints,collected:g.save.collected,showcase:g.save.showcase,inventory:g.save.inventory,wardrobe:g.save.wardrobe,owned:g.save.owned,shopReceipt:g.shopReceipt?.id??null,prizeGrade:g.shopReceipt?.grade??null,feedMenu:getFeedMenu(g.save).map(item=>item.id),unlocked:g.save.unlocked,completed:g.save.completed,outfit:g.save.outfit,order:g.order,selected:g.selected,shakes:g.shakes,stars:g.stars,reward:g.reward,energy:Math.round(g.save.energy),hunger:Math.round(g.save.hunger),happy:Math.round(g.save.happy),photos:g.album.length,feedPhase:g.feedPhase,feedTime:g.feedTime,feedFood:g.feedFood,volume:soundtrack.level,adoption:g.boot?{phase:g.boot.phase,kind:g.boot.kind,time:g.boot.video.currentTime,sourceAudio:!g.boot.video.muted,fallback:g.boot.fallback}:null,adopted:g.save.adopted,meeting:g.meet?{phase:g.meet.phase,side:g.meet.side,seconds:g.meet.time}:null,musicEnabled:soundtrack.enabled,musicPlaying:soundtrack.playing,screenSquare:true,roomPose:roomPose(g),poisoned:g.save.poisoned,antidotePhase:g.mode==='poisoned'?g.antidotePhase:null,walk:['travel','map'].includes(g.mode)?walkPosition(g):null,feedFrom:g.feedFrom,foodPoint:g.mode==='feed'&&g.feedPhase!=='idle'?feedingMotion(g):null,view:wantedView,clock:g.clock,jumps:g.jumps,pondProgress:g.save.pondProgress,pond:g.pond?{phase:g.pond.phase,steps:g.pond.steps,charge:g.pond.charge,range:jumpRange(g.pond)}:null,preview:preview?.getState()??{active:false,webgl:false},toast:g.toastTime>0?g.toast:'',coordinates:'canvas 480x480; origin top left, x right, y down. Menus use cyclic A selection, B confirm, C back.'});
+window.render_game_to_text=()=>JSON.stringify({mode:g.mode,powered:g.powered,paused:g.paused,cursor:g.cursor,cardPosition:g.mode==='menu'?g.menuAt:null,restPhase:g.save.restPhase,dawn:g.mode==='waking'?g.modeTime:null,scene:g.save.scene,coins:g.save.coins,shopLevel:shopLevel(g.save),taskPoints:g.save.taskPoints,collected:g.save.collected,showcase:g.save.showcase,inventory:g.save.inventory,wardrobe:g.save.wardrobe,owned:g.save.owned,shopReceipt:g.shopReceipt?.id??null,prizeGrade:g.shopReceipt?.grade??null,feedMenu:getFeedMenu(g.save).map(item=>item.id),unlocked:g.save.unlocked,completed:g.save.completed,outfit:g.save.outfit,order:g.order,selected:g.selected,shakes:g.shakes,stars:g.stars,reward:g.reward,energy:Math.round(g.save.energy),hunger:Math.round(g.save.hunger),happy:Math.round(g.save.happy),photos:g.album.length,photoFrame:camera.frame,feedPhase:g.feedPhase,feedTime:g.feedTime,feedFood:g.feedFood,volume:soundtrack.level,adoption:g.boot?{phase:g.boot.phase,kind:g.boot.kind,time:g.boot.video.currentTime,sourceAudio:!g.boot.video.muted,fallback:g.boot.fallback}:null,adopted:g.save.adopted,meeting:g.meet?{phase:g.meet.phase,side:g.meet.side,seconds:g.meet.time}:null,musicEnabled:soundtrack.enabled,musicPlaying:soundtrack.playing,screenSquare:true,roomPose:roomPose(g),poisoned:g.save.poisoned,antidotePhase:g.mode==='poisoned'?g.antidotePhase:null,walk:['travel','map'].includes(g.mode)?walkPosition(g):null,feedFrom:g.feedFrom,foodPoint:g.mode==='feed'&&g.feedPhase!=='idle'?feedingMotion(g):null,view:wantedView,clock:g.clock,jumps:g.jumps,pondProgress:g.save.pondProgress,pond:g.pond?{phase:g.pond.phase,steps:g.pond.steps,charge:g.pond.charge,range:jumpRange(g.pond)}:null,preview:preview?.getState()??{active:false,webgl:false},toast:g.toastTime>0?g.toast:'',coordinates:'canvas 480x480; origin top left, x right, y down. Menus use cyclic A selection, B confirm, C back.'});
 window.advanceTime=ms=>{for(let t=0;t<ms;t+=1000/60)stepGame(Math.min(1000/60,ms-t)/1000);render();};
 render();requestAnimationFrame(frame);
 
@@ -254,7 +291,7 @@ setView(wantedView);
 document.querySelector('#preview-toggle').addEventListener('click',()=>setView(document.body.classList.contains('preview-mode')?'game':'3d'));
 document.querySelector('#model-compare').addEventListener('click',()=>setView('flat'));
 for(const button of document.querySelectorAll('[data-model-key]')){const key=button.dataset.modelKey;if(['a','b','c'].includes(key))bindPhysicalButton(button,key);else button.addEventListener('click',()=>press(key));}
-document.querySelector('#model-photo').addEventListener('click',capture);
+document.querySelector('#model-photo').addEventListener('click',openCamera);
 document.querySelector('#model-front').addEventListener('click',()=>{preview?.front();document.querySelector('#model-auto').setAttribute('aria-pressed','false');});
 document.querySelector('#model-auto').addEventListener('click',()=>{document.querySelector('#model-auto').setAttribute('aria-pressed',String(preview?.auto()??false));});
 function previewUnavailable(){
@@ -263,7 +300,7 @@ function previewUnavailable(){
 }
 document.addEventListener('jiwa-3d-unavailable',previewUnavailable);
 Promise.all([import('./device-preview.js'),loadArt('/assets/shell.png')]).then(([{createDevicePreview},artwork])=>{
- preview=createDevicePreview({container:document.querySelector('#model-viewport'),artwork,gameCanvas:canvas,onKey:key=>{soundtrack.unlock();press(key);},onHold:(hit,id)=>((hit?.action==='b'||(hit?.action==='screen'&&jumpPoint(hit.uv.x*480,(1-hit.uv.y)*480)))&&startHold(id)),onRelease:endHold,onScreen:handleGamePoint,onPhoto:capture,powered:()=>g.powered,paused:()=>g.paused,bindScreen:(el,point)=>bindCardSwipe(el,{game:g,point,choose:press})});
+ preview=createDevicePreview({container:document.querySelector('#model-viewport'),artwork,gameCanvas:canvas,onKey:key=>{soundtrack.unlock();press(key);},onHold:(hit,id)=>((hit?.action==='b'||(hit?.action==='screen'&&jumpPoint(hit.uv.x*480,(1-hit.uv.y)*480)))&&startHold(id)),onRelease:endHold,onScreen:handleGamePoint,onPhoto:openCamera,powered:()=>g.powered,paused:()=>g.paused,bindScreen:(el,point)=>bindCardSwipe(el,{game:g,point,choose:press})});
  document.querySelector('#preview-toggle').disabled=false;setView(wantedView);
 }).catch(error=>{console.warn('3D preview unavailable',error);previewUnavailable();});
 

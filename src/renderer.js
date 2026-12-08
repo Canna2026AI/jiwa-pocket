@@ -208,8 +208,10 @@ export function createRenderer(canvas,assets){
   text('在呱呱商店首次抽到一种物品，就收录一项。',44,350,16,'#637354');
   text('已卖出 '+g.save.completed+' 单 · 配方 '+g.save.unlocked+' / '+RECIPES.length,44,393,15,'#657954');
   footer(['','回家','返回']);
+ }else if(g.mode==='camera'){
+  g.camera?.draw(c,box,text,status,footer);
  }else if(g.mode==='album'){
-  status(g,'周末相册');if(g.album.length){const im=g.album[g.cursor%g.album.length];c.drawImage(im,68,68,344,344);text(`${g.cursor+1} / ${g.album.length} · 点击屏幕保存`,240,425,15,C.muted,'center');}else{sprite(3,155,100,170,160);text('把喜欢的瞬间留下来。',240,285,22,C.ink,'center');text('点蛙蛙的嘴，或按 P 拍照',240,325,17,C.muted,'center');}footer(['下一张','保存照片','回家']);
+  status(g,'机身相册 · '+g.album.length+' / 20');if(g.album.length){const im=g.album[g.cursor%g.album.length];c.drawImage(im,68,68,344,344);text(`${g.cursor+1} / ${g.album.length} · 点按查看大图`,240,425,15,C.muted,'center');}else{sprite(3,155,100,170,160);text('把喜欢的瞬间留下来。',240,285,22,C.ink,'center');text('从「互动 → 拍照」拍第一张合照',240,325,17,C.muted,'center');}footer(['下一张','查看照片','回家']);
  }
  toast(g);
  if(g.paused){box(0,0,W,H,0,'#24331cc0');text('暂停一下，呱。',240,200,26,'#f7f9ed','center');}
