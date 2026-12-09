@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import {artworkPoint, buildShell, faceAction, glass} from './rounded-shell.js';
+import {buildHandheld, installStudioLight} from './handheld-models.js';
 import {OrbitControls} from '/vendor/OrbitControls.js';
 
 function roundedShape(w,h,r){
@@ -72,7 +73,41 @@ export function createDevicePreview({container,gameCanvas,artwork,onKey,onHold,o
  const arc=mesh(new THREE.TorusGeometry(.058,.009,8,24,Math.PI*.76),ink,glyph);
  arc.position.x=.003;arc.rotation.z=-Math.PI*.38;
  const slash=mesh(new THREE.BoxGeometry(.013,.114,.008),ink,glyph);slash.position.x=.053;slash.rotation.z=-.55;
+ const original={root:toy,screen,buttons,lens,power:pLabel,mute:glyph};
+ screen.userData.width=glassWidth;
+ const variants=new Map([['original',original]]);
+ let model=original,modelId='original',lidOpen=true,opening=1,studioEnvironment=null;
+ function chooseModel(id){
+  if(!['original','egg','flip','retro'].includes(id))return false;
+  if(!studioEnvironment&&id!=='original'){installStudioLight(scene,renderer);studioEnvironment=scene.environment;}
+  scene.environment=id==='original'?null:studioEnvironment;
+  renderer.toneMapping=id==='original'?THREE.ACESFilmicToneMapping:THREE.NeutralToneMapping;
+  floor.material.opacity=id==='original'?.1:.027;
+  contact.visible=id!=='original';
+  if(!variants.has(id)){
+   const next=buildHandheld(id,screen.material);
+   variants.set(id,next);scene.add(next.root);
+  }
+  for(const [key,item] of variants)item.root.visible=key===id;
+  model=variants.get(id);modelId=id;
+  if(id==='flip')model.pose(opening);
+  placeGround();
+  model.root.updateMatrixWorld(true);dirty=true;renderer.shadowMap.needsUpdate=true;
+  return true;
+ }
+ function fold(){if(!model.pose)return false;lidOpen=!lidOpen;dirty=true;return lidOpen;}
  const floor=new THREE.Mesh(new THREE.PlaneGeometry(100,100),new THREE.ShadowMaterial({color:0x394b26,opacity:.1}));floor.rotation.x=-Math.PI/2;floor.position.y=-2.07;floor.receiveShadow=true;scene.add(floor);
+ const shadowCanvas=document.createElement('canvas');shadowCanvas.width=shadowCanvas.height=128;
+ const shadowPen=shadowCanvas.getContext('2d'),fade=shadowPen.createRadialGradient(64,64,1,64,64,63);
+ fade.addColorStop(0,'rgba(50,57,28,.23)');fade.addColorStop(.52,'rgba(60,64,36,.09)');fade.addColorStop(1,'rgba(80,81,53,0)');
+ shadowPen.fillStyle=fade;shadowPen.fillRect(0,0,128,128);
+ const contact=new THREE.Mesh(new THREE.PlaneGeometry(1,1),new THREE.MeshBasicMaterial({map:new THREE.CanvasTexture(shadowCanvas),transparent:true,depthWrite:false,toneMapped:false}));
+ contact.rotation.x=-Math.PI/2;contact.visible=false;scene.add(contact);
+ function placeGround(){
+  const y=model.foot?model.foot():modelId==='egg'?-1.96:modelId==='retro'?-1.77:-2.07;
+  floor.position.y=y-.025;contact.position.set(0,y-.016,model.foot?opening*.96:0);
+  contact.scale.set(modelId==='egg'?2.7:3.1,model.foot?1.85:1.45,1);
+ }
  let active=false,baseDistance=9,last=performance.now(),hadSize=false,dirty=true,lastTexture=0,lastPowered=null,lastPaused=null;let targetDirection=new THREE.Vector3(.22,.085,1).normalize();
  function resize(){const w=container.clientWidth,h=container.clientHeight;if(w<2||h<2)return;renderer.setSize(w,h,false);camera.aspect=w/h;camera.updateProjectionMatrix();baseDistance=Math.max(4.7/(2*Math.tan(THREE.MathUtils.degToRad(17))),3.9/(2*Math.tan(THREE.MathUtils.degToRad(17))*camera.aspect))*1.1;controls.minDistance=baseDistance*.65;controls.maxDistance=baseDistance*1.8;if(!hadSize){camera.position.copy(targetDirection).multiplyScalar(baseDistance).add(controls.target);hadSize=true;}else{const dir=camera.position.clone().sub(controls.target).normalize();camera.position.copy(dir.multiplyScalar(Math.max(controls.minDistance,Math.min(baseDistance,controls.maxDistance)))).add(controls.target);}controls.update();}
  let rearView=false;
@@ -83,16 +118,17 @@ export function createDevicePreview({container,gameCanvas,artwork,onKey,onHold,o
  const observer=new ResizeObserver(()=>{resize();dirty=true;});observer.observe(container);
  const raycaster=new THREE.Raycaster(),pointer=new THREE.Vector2(),starts=new Map();let multi=false;
  function setRay(x,y){const r=renderer.domElement.getBoundingClientRect();pointer.set((x-r.left)/r.width*2-1,-(y-r.top)/r.height*2+1);camera.updateMatrixWorld();raycaster.setFromCamera(pointer,camera);}
- function hitAt(x,y){setRay(x,y);const hit=raycaster.intersectObject(toy,true)[0];if(!hit)return null;let object=hit.object;while(object&&!object.userData.action)object=object.parent;const action=object?.userData.action;return {action:action==='face'?faceAction(hit.uv):action,uv:hit.uv};}
+ function hitAt(x,y){setRay(x,y);const hit=raycaster.intersectObject(model.root,true)[0];if(!hit)return null;let object=hit.object;while(object&&!object.userData.action)object=object.parent;const action=object?.userData.action;return {action:action==='face'?faceAction(hit.uv):action,uv:hit.uv};}
  const screenPlane=new THREE.Plane(),normal=new THREE.Vector3(),origin=new THREE.Vector3(),intersection=new THREE.Vector3();
  bindScreen(renderer.domElement,(e,strict)=>{
   if(strict){const hit=hitAt(e.clientX,e.clientY);
    return hit?.action==='screen'?[hit.uv.x*480,(1-hit.uv.y)*480]:null;}
   setRay(e.clientX,e.clientY);
-  screenPlane.setFromNormalAndCoplanarPoint(screen.getWorldDirection(normal),screen.getWorldPosition(origin));
+  const surface=model.screen,w=surface.userData.width;
+  screenPlane.setFromNormalAndCoplanarPoint(surface.getWorldDirection(normal),surface.getWorldPosition(origin));
   if(!raycaster.ray.intersectPlane(screenPlane,intersection))return null;
-  screen.worldToLocal(intersection);
-  return [(intersection.x/glassWidth+.5)*480,(.5-intersection.y/glassWidth)*480];
+  surface.worldToLocal(intersection);
+  return [(intersection.x/w+.5)*480,(.5-intersection.y/w)*480];
  });
  renderer.domElement.addEventListener('pointerdown',e=>{
   const hit=hitAt(e.clientX,e.clientY);
@@ -118,7 +154,13 @@ export function createDevicePreview({container,gameCanvas,artwork,onKey,onHold,o
    const changed=controls.update(dt),on=powered(),pause=paused();
    const needsTexture=on!==lastPowered||pause!==lastPaused||(on&&!pause&&now-lastTexture>1000/30);
    if(needsTexture){texture.needsUpdate=true;lastTexture=now;lastPowered=on;lastPaused=pause;}
-   buttons.forEach((button,i)=>{const z=button.userData.restZ-(document.querySelector('#key-'+['a','b','c'][i]).classList.contains('pressed') ? .042 : 0);if(button.position.z!==z){button.position.z=z;dirty=true;renderer.shadowMap.needsUpdate=true;}});
+   if(model.pose&&opening!==Number(lidOpen)){
+    const target=Number(lidOpen),increment=Math.min(Math.abs(target-opening),dt*1.6);
+    opening=THREE.MathUtils.clamp(opening+Math.sign(target-opening)*increment,0,1);
+    if(Math.abs(opening-target)<.0001)opening=target;
+    model.pose(opening);placeGround();dirty=true;renderer.shadowMap.needsUpdate=true;
+   }
+   model.buttons.forEach((button,i)=>{const z=button.userData.restZ-(document.querySelector('#key-'+['a','b','c'][i]).classList.contains('pressed') ? .042 : 0);if(button.position.z!==z){button.position.z=z;dirty=true;renderer.shadowMap.needsUpdate=true;}});
    const quiet=muted(),depth=quiet ? .042 : .069;
    if(muteKey.position.z!==depth){
     muteKey.position.z=depth;arc.visible=!quiet;slash.visible=quiet;dirty=true;
@@ -135,5 +177,5 @@ export function createDevicePreview({container,gameCanvas,artwork,onKey,onHold,o
   return {x:Number((bounds.left+(point.x+1)*bounds.width/2).toFixed(2)),
    y:Number((bounds.top+(1-point.y)*bounds.height/2).toFixed(2))};
  }
- return {touchesToy(x,y){return active&&Boolean(hitAt(x,y));},setActive(v){active=v;controls.enabled=v;if(v){resize();dirty=true;lastPowered=null;renderer.render(scene,camera);}},turnOver(){const towardRear=!rearView;controls.autoRotate=false;const damp=controls.enableDamping;controls.enableDamping=false;controls.update();camera.position.set(towardRear ? .48 : 0,towardRear ? .10 : 0,towardRear ? -1 : 1).normalize().multiplyScalar(baseDistance).add(controls.target);controls.target.set(0,.03,0);controls.update();controls.enableDamping=damp;camera.updateMatrixWorld();if(active)renderer.render(scene,camera);},auto(){controls.autoRotate=!controls.autoRotate;return controls.autoRotate;},getState(){camera.updateMatrixWorld();return {active,autoRotate:controls.autoRotate,azimuth:Number(controls.getAzimuthalAngle().toFixed(3)),polar:Number(controls.getPolarAngle().toFixed(3)),distance:Number(camera.position.distanceTo(controls.target).toFixed(3)),webgl:true,rearView,hardware:{rearLens:projected(lens),muteButton:projected(glyph)},buttons:buttons.map(button=>{const point=button.getWorldPosition(new THREE.Vector3()).project(camera),bounds=renderer.domElement.getBoundingClientRect();return {key:button.userData.action,x:Number((bounds.left+(point.x+1)*bounds.width/2).toFixed(2)),y:Number((bounds.top+(1-point.y)*bounds.height/2).toFixed(2))};})};}};
+ return {chooseModel,fold,touchesToy(x,y){return active&&Boolean(hitAt(x,y));},setActive(v){active=v;controls.enabled=v;if(v){resize();dirty=true;lastPowered=null;renderer.render(scene,camera);}},turnOver(){const towardRear=!rearView;controls.autoRotate=false;const damp=controls.enableDamping;controls.enableDamping=false;controls.update();camera.position.set(towardRear ? .48 : 0,towardRear ? .10 : 0,towardRear ? -1 : 1).normalize().multiplyScalar(baseDistance).add(controls.target);controls.target.set(0,.03,0);controls.update();controls.enableDamping=damp;camera.updateMatrixWorld();if(active)renderer.render(scene,camera);},auto(){controls.autoRotate=!controls.autoRotate;return controls.autoRotate;},getState(){camera.updateMatrixWorld();return {active,autoRotate:controls.autoRotate,azimuth:Number(controls.getAzimuthalAngle().toFixed(3)),polar:Number(controls.getPolarAngle().toFixed(3)),distance:Number(camera.position.distanceTo(controls.target).toFixed(3)),webgl:true,rearView,model:modelId,lidOpen:model.pose?lidOpen:null,opening:model.pose?opening:null,screen:projected(model.screen),hardware:{rearLens:projected(model.lens),muteButton:projected(model.mute),powerButton:projected(model.power)},buttons:model.buttons.map(button=>{const point=button.getWorldPosition(new THREE.Vector3()).project(camera),bounds=renderer.domElement.getBoundingClientRect();return {key:button.userData.action,x:Number((bounds.left+(point.x+1)*bounds.width/2).toFixed(2)),y:Number((bounds.top+(1-point.y)*bounds.height/2).toFixed(2))};})};}};
 }

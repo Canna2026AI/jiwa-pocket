@@ -76,3 +76,13 @@ body.app-open #martube-panel{display:flex;position:fixed;z-index:30;inset:8px ma
 .side-mute[aria-pressed="true"] .sound-slash{display:block}
 .screen-mode .side-mute{top:115px}
 @media(min-aspect-ratio:1.43) and (min-width:640px){.screen-mode .side-mute{top:9px;left:calc(100% + 64px)}}
+
+/* The hardware selector and tools sit outside the orbit viewport, including on phones. */
+.hardware-controls{display:flex;align-items:center;flex-wrap:wrap;justify-content:space-between;gap:6px 12px;padding:6px 12px 3px;z-index:3}
+.model-picker,.hardware-controls .model-toolbar,.hardware-controls .model-scenes{position:static;transform:none;display:flex;align-items:center;gap:5px;margin:0}
+.model-picker{color:#3b4b2a;font:600 13px var(--sans)}
+.model-picker label{margin-right:2px}
+.model-picker select,.model-picker button{color:#2e4021;font:600 13px var(--sans);min-height:34px;border:1px solid #aab99a;border-radius:20px;background-color:#f9faf2;padding:5px 11px;cursor:pointer}
+.model-picker select{padding-right:6px}.model-picker button{background:#e7f0cc}
+.hardware-controls .model-toolbar button,.hardware-controls .model-scenes button{padding:6px 10px;min-height:32px}
+@media(max-width:760px){.hardware-controls{padding:3px 4px;justify-content:center;gap:5px 9px}.hardware-controls .model-toolbar button,.hardware-controls .model-scenes button{font-size:11px;padding:4px 7px;min-height:29px}.model-picker select,.model-picker button{font-size:12px;min-height:30px;padding:3px 7px}.model-picker label{font-size:11px}}

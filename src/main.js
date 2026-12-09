@@ -254,7 +254,7 @@ const keyMap={KeyA:'a',ArrowLeft:'a',KeyS:'b',Space:'b',Enter:'b',KeyD:'c',Arrow
 window.addEventListener('keydown',e=>{
  if(document.querySelector('dialog[open]'))return;
  if(!volumePanel.hidden&&e.code==='Escape'){e.preventDefault();volumeOpen(false);volumeToggle.focus();return;}
- if(e.target===volume)return;
+ if(e.target===volume||e.target.closest?.('select'))return;
  const control=e.target.closest?.('button,a,input,textarea,select');
  const pondConfirm=inPond()&&keyMap[e.code]==='b'&&(!control||e.code==='KeyS'||control.matches('#key-b,[data-model-key="b"]'));
  if(pondConfirm){e.preventDefault();if(!e.repeat)startHold(e.code);return;}
@@ -304,6 +304,22 @@ for(const button of document.querySelectorAll('[data-model-key]')){const key=but
 document.querySelector('#model-photo').addEventListener('click',openCamera);
 document.querySelector('#model-front').addEventListener('click',()=>{preview?.turnOver();document.querySelector('#model-auto').setAttribute('aria-pressed','false');});
 document.querySelector('#model-auto').addEventListener('click',()=>{document.querySelector('#model-auto').setAttribute('aria-pressed',String(preview?.auto()??false));});
+const modelShape=document.querySelector('#model-shape'),foldButton=document.querySelector('#model-fold');
+function chooseShell(id){
+ if(!preview?.chooseModel(id))return;
+ modelShape.value=id;foldButton.hidden=id!=='flip';
+ foldButton.textContent=preview.getState().lidOpen?'合盖':'开盖';
+ foldButton.setAttribute('aria-expanded',String(preview.getState().lidOpen===true));
+}
+modelShape.addEventListener('change',()=>{
+ cancelHold();chooseShell(modelShape.value);
+ try{localStorage.setItem('jiwa-hardware',modelShape.value);}catch{}
+ modelShape.blur();
+});
+foldButton.addEventListener('click',()=>{
+ const open=preview.fold();foldButton.textContent=open?'合盖':'开盖';
+ foldButton.setAttribute('aria-expanded',String(open));
+});
 function previewUnavailable(){
  setView(wantedView==='game'?'game':'flat');
  const toggle=document.querySelector('#preview-toggle');toggle.disabled=true;toggle.textContent='3D 暂不可用';
@@ -311,7 +327,10 @@ function previewUnavailable(){
 document.addEventListener('jiwa-3d-unavailable',previewUnavailable);
 Promise.all([import('./device-preview.js'),loadArt('/assets/shell.png')]).then(([{createDevicePreview},artwork])=>{
  preview=createDevicePreview({container:document.querySelector('#model-viewport'),artwork,gameCanvas:canvas,onKey:key=>{soundtrack.unlock();press(key);},onHold:(hit,id)=>((hit?.action==='b'||(hit?.action==='screen'&&jumpPoint(hit.uv.x*480,(1-hit.uv.y)*480)))&&startHold(id)),onRelease:endHold,onScreen:handleGamePoint,onPhoto:openCamera,muted:()=>!soundtrack.enabled,onViewSide:rear=>{document.querySelector('#model-front').textContent=rear?'回到正面':'查看背面';},powered:()=>g.powered,paused:()=>g.paused,bindScreen:(el,point)=>bindCardSwipe(el,{game:g,point,choose:press})});
- document.querySelector('#preview-toggle').disabled=false;setView(wantedView);
+ let preferred='egg';
+ try{preferred=localStorage.getItem('jiwa-hardware')||preferred;}catch{}
+ chooseShell([...modelShape.options].some(opt=>opt.value===preferred)?preferred:'egg');
+ modelShape.disabled=false;document.querySelector('#preview-toggle').disabled=false;setView(wantedView);
 }).catch(error=>{console.warn('3D preview unavailable',error);previewUnavailable();});
 
 bindCompanion({preview:()=>preview,available:()=>g.powered&&!g.paused&&!g.boot&&wantedView==='3d',contact:()=>meet.previewContact(),draw:(canvas,t)=>{
