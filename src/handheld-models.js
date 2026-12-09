@@ -99,37 +99,50 @@ function chain(p,points,count){
 }
 function leafRelief(p,x,y,z,angle){
  const s=new THREE.Shape();s.moveTo(0,-.105);s.bezierCurveTo(-.074,-.025,-.08,.06,0,.11);s.bezierCurveTo(.082,.039,.06,-.04,0,-.105);
- mesh(p,extrusion(s,.014,.012),deep,x,y,z).rotation.z=angle;
+ mesh(p,extrusion(s,.010,.007),deep,x,y,z).rotation.z=angle;
 }
 function star(p,x,y,z){
  const s=new THREE.Shape();
  for(let i=0;i<10;i++){const a=Math.PI/2+i*Math.PI/5,r=i%2?.070:.13;const pt=[Math.cos(a)*r,Math.sin(a)*r];if(i)s.lineTo(...pt);else s.moveTo(...pt);}
- s.closePath();mesh(p,extrusion(s,.032,.013),ivory,x,y,z);
+ s.closePath();mesh(p,extrusion(s,.018,.009),ivory,x,y,z);
 }
 function flower(p,x,y,z){
- for(let i=0;i<5;i++){const a=i*2*Math.PI/5;ball(p,x+.089*Math.sin(a),y+.089*Math.cos(a),z,.083,.083,.046,yellow);}
- ball(p,x,y,z+.043,.049,.049,.024,ivory);
+ for(let i=0;i<5;i++){const a=i*2*Math.PI/5;ball(p,x+.089*Math.sin(a),y+.089*Math.cos(a),z,.083,.083,.030,yellow);}
+ ball(p,x,y,z+.024,.049,.049,.017,ivory);
 }
 // The playable face sits on a shallow crown; the palm side gets the deeper dome.
 const eggCenterY=-.36, eggHeight=1.60, eggWidth=1.34;
 const eggFront={depth:.59, curve:.64}, eggBack={depth:.94, curve:1.02};
+const eggScreenY=-.328, eggScreenWidth=1.40, eggSeatZ=.431;
 const eggLime=lime.clone(),eggLeaf=leaf.clone();
 for(const material of [eggLime,eggLeaf]){material.roughness=.55;material.clearcoat=.12;}
 function eggRadius(y){
  const h=THREE.MathUtils.clamp((y-eggCenterY)/eggHeight,-1,1);
  return Math.sqrt(1-h*h)*(1-.18*h);
 }
+// Mould the flat LCD seat directly into the face. Its rounded corners blend
+// into the cheek; the outer silhouette and the palm-side dome keep their profile.
+function eggFaceDepth(x,y,depth){
+ const seatRadius=.075,halfSeat=eggScreenWidth/2+.045;
+ const dx=Math.max(0,Math.abs(x)-halfSeat+seatRadius);
+ const dy=Math.max(0,Math.abs(y-eggScreenY)-halfSeat+seatRadius);
+ const distance=Math.hypot(dx,dy)-seatRadius;
+ const blend=(1-THREE.MathUtils.smoothstep(distance,0,.48))*THREE.MathUtils.smoothstep(depth,.08,.33);
+ return THREE.MathUtils.lerp(depth,eggSeatZ,blend);
+}
 function eggPoint(phi,y){
  const radius=eggRadius(y),c=Math.cos(phi),s=Math.sin(phi),face=s<0?eggBack:eggFront;
- return V(eggWidth*radius*Math.sign(c)*Math.abs(c)**.90,y,
-  face.depth*radius*Math.sign(s)*Math.abs(s)**face.curve);
+ const x=eggWidth*radius*Math.sign(c)*Math.abs(c)**.90;
+ const depth=face.depth*radius*Math.abs(s)**face.curve;
+ return V(x,y,s<0?-depth:eggFaceDepth(x,y,depth));
 }
 // Invert the same cross-section to seat bezels, controls and relief on the mould.
 function eggDepth(x,y,face){
  const radius=eggRadius(y);
  if(!radius)return 0;
  const cosineSquared=(Math.abs(x)/(eggWidth*radius))**(2/.90);
- return face.depth*radius*Math.max(0,1-cosineSquared)**(face.curve/2);
+ const depth=face.depth*radius*Math.max(0,1-cosineSquared)**(face.curve/2);
+ return face===eggFront?eggFaceDepth(x,y,depth):depth;
 }
 function eggMount(parent,x,y,face=eggFront){
  const z=eggDepth(x,y,face),step=.001;
@@ -179,27 +192,6 @@ function eggSkin(parent){
   stroke(parent,points,.005,seamMaterial);
  }
 }
-function eggScreen(parent,material){
- const y=-.328,top=eggFront.depth+.016,w=1.495;
- // Blend a flat glass seat into the curved mould. The outer ring sits just under the skin.
- const rings=10,vertices=[],indices=[];
- for(let j=0;j<=rings;j++){
-  const u=j/rings,blend=u*u*(3-2*u),margin=.21*(1-u);
-  const points=outline(w+2*margin,w+2*margin,.075+margin).getPoints(16);
-  if(points.at(-1).equals(points[0]))points.pop();
-  for(const [i,p] of points.entries()){
-   const base=eggDepth(p.x,y+p.y,eggFront)-.003;
-   vertices.push(p.x,y+p.y,THREE.MathUtils.lerp(base,top,blend));
-   if(j===rings)continue;
-   const a=j*points.length+i,b=j*points.length+(i+1)%points.length;
-   indices.push(a,b,a+points.length,b,b+points.length,a+points.length);
-  }
- }
- const seat=new THREE.BufferGeometry();seat.setAttribute('position',new THREE.Float32BufferAttribute(vertices,3));
- seat.setIndex(indices);seat.computeVertexNormals();mesh(parent,seat,eggLime);
- panel(parent,w-.014,w-.014,.065,.012,.012,apple,0,y,top);
- return display(parent,0,y,top+.036,1.40,material);
-}
 function egg(material){
  const root=new THREE.Group();eggSkin(root);
  torus(root,0,1.26,0,.12,.059,leaf);
@@ -211,12 +203,12 @@ function egg(material){
  }
  const smile=[[-.23,.868],[-.12,.824],[0,.813],[.13,.825],[.23,.868]];
  stroke(root,smile.map(([x,y])=>[x,y,eggDepth(x,y,eggFront)+.008]),.024,deep);
- const screen=eggScreen(root,material);
+ const screen=display(root,0,eggScreenY,eggSeatZ+.012,eggScreenWidth,material);
  for(const side of [-1,1]){
-  flower(eggMount(root,side*.99,.07),0,0,.012);
-  star(eggMount(root,side*1.06,-.393),0,0,.012);
-  leafRelief(eggMount(root,side*1.02-.063,-.86),0,0,.011,.55);
-  leafRelief(eggMount(root,side*1.02+.061,-.86),0,0,.011,-.55);
+  flower(eggMount(root,side*.99,.07),0,0,.002);
+  star(eggMount(root,side*1.06,-.393),0,0,.002);
+  leafRelief(eggMount(root,side*1.02-.063,-.86),0,0,.002,.55);
+  leafRelief(eggMount(root,side*1.02+.061,-.86),0,0,.002,-.55);
  }
  const buttons=[rose,yellow,sky].map((mat,i)=>{
   const x=(i-1)*.519;
