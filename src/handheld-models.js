@@ -52,12 +52,17 @@ function decals(p,x,y,z,w,h,draw,radius=0){
 function letter(p,s,x,y,z,w,h,color='#233616'){
  return decals(p,x,y,z,w,h,c=>{c.fillStyle=color;c.font='bold 78px "PingFang SC","Microsoft YaHei",sans-serif';c.textAlign='center';c.textBaseline='middle';c.fillText(s,50,53,98);});
 }
+function faceKey(parent,i,x,y,z,r,mat){
+ const action='abc'[i],button=group(parent,x,y,z);
+ const socket=disc(parent,x,y,z-.012,r*1.1,.027,black);socket.userData.action=action;
+ disc(button,0,0,.015,r,.055,mat);ball(button,0,0,.038,r,r,.052,mat);
+ button.userData={action,restZ:z};return button;
+}
 function keys(parent,y,z,gap,r,labelY=y-r*1.8){
  return [rose,yellow,sky].map((mat,i)=>{
-  const x=(i-1)*gap,action='abc'[i],button=group(parent,x,y,z);
-  const socket=disc(parent,x,y,z-.012,r*1.1,.027,black);socket.userData.action=action;
-  disc(button,0,0,.015,r,.055,mat);ball(button,0,0,.038,r,r,.052,mat);
-  button.userData={action,restZ:z};letter(parent,['选择','确认','返回'][i],x,labelY,z+.013,r*2.16,r*.91);return button;
+  const x=(i-1)*gap;
+  letter(parent,['选择','确认','返回'][i],x,labelY,z+.013,r*2.16,r*.91);
+  return faceKey(parent,i,x,y,z,r,mat);
  });
 }
 function display(parent,x,y,z,w,screenMat){
@@ -105,54 +110,136 @@ function flower(p,x,y,z){
  for(let i=0;i<5;i++){const a=i*2*Math.PI/5;ball(p,x+.089*Math.sin(a),y+.089*Math.cos(a),z,.083,.083,.046,yellow);}
  ball(p,x,y,z+.043,.049,.049,.024,ivory);
 }
-// A continuous egg surface. The split line is tessellated into both moulded halves.
+// The playable face sits on a shallow crown; the palm side gets the deeper dome.
+const eggCenterY=-.36, eggHeight=1.60, eggWidth=1.34;
+const eggFront={depth:.59, curve:.64}, eggBack={depth:.94, curve:1.02};
+const eggLime=lime.clone(),eggLeaf=leaf.clone();
+for(const material of [eggLime,eggLeaf]){material.roughness=.55;material.clearcoat=.12;}
+function eggRadius(y){
+ const h=THREE.MathUtils.clamp((y-eggCenterY)/eggHeight,-1,1);
+ return Math.sqrt(1-h*h)*(1-.18*h);
+}
+function eggPoint(phi,y){
+ const radius=eggRadius(y),c=Math.cos(phi),s=Math.sin(phi),face=s<0?eggBack:eggFront;
+ return V(eggWidth*radius*Math.sign(c)*Math.abs(c)**.90,y,
+  face.depth*radius*Math.sign(s)*Math.abs(s)**face.curve);
+}
+// Invert the same cross-section to seat bezels, controls and relief on the mould.
+function eggDepth(x,y,face){
+ const radius=eggRadius(y);
+ if(!radius)return 0;
+ const cosineSquared=(Math.abs(x)/(eggWidth*radius))**(2/.90);
+ return face.depth*radius*Math.max(0,1-cosineSquared)**(face.curve/2);
+}
+function eggMount(parent,x,y,face=eggFront){
+ const z=eggDepth(x,y,face),step=.001;
+ const dx=(eggDepth(x+step,y,face)-eggDepth(x-step,y,face))/(2*step);
+ const dy=(eggDepth(x,y+step,face)-eggDepth(x,y-step,face))/(2*step);
+ const right=V(1,0,dx).normalize(),normal=V(-dx,-dy,1).normalize();
+ const mount=group(parent,x,y,z);
+ mount.quaternion.setFromRotationMatrix(new THREE.Matrix4().makeBasis(right,normal.clone().cross(right),normal));
+ return mount;
+}
+function capSplit(phi){
+ const x=eggPoint(phi,eggCenterY-eggHeight*Math.cos(.70*Math.PI)).x;
+ const phase=THREE.MathUtils.euclideanModulo((x+.55)/.45,1);
+ return Math.acos(-(.93+.112*(1-2*Math.abs(phase-.5)))/eggHeight)/Math.PI;
+}
 function eggSkin(parent){
- const around=160,rows=38,cy=-.36,height=1.60;
- function surface(phi,t){
-  const y=-Math.cos(t*Math.PI),radius=Math.sin(t*Math.PI)*(1-.18*y);
-  const c=Math.cos(phi),s=Math.sin(phi);
-  return [1.34*radius*Math.sign(c)*Math.pow(Math.abs(c),.84),cy+height*y,.49*radius*Math.sign(s)*Math.pow(Math.abs(s),.62)];
- }
+ const around=160,rows=38,step=.0001;
  for(const cap of [false,true]){
-  const positions=[],indices=[];
-  for(let j=0;j<=rows;j++)for(let i=0;i<=around;i++){
-   const phi=i/around*Math.PI*2;
-   const x=surface(phi,.70)[0],saw=1-2*Math.abs(((x+.55)/.45-Math.floor((x+.55)/.45))-.5);
-   const split=(Math.acos(-(.93+.112*saw)/height))/Math.PI;
-   const t=cap?split+(1-split)*j/rows:split*j/rows;
-   positions.push(...surface(phi,t));
+  const positions=[],normals=[],indices=[];
+  for(let i=0;i<around;i++){
+   const phi=i/around*Math.PI*2,split=capSplit(phi);
+   for(let j=0;j<=rows;j++){
+    const t=cap?split+(1-split)*j/rows:split*j/rows;
+    const y=eggCenterY-eggHeight*Math.cos(t*Math.PI);
+    positions.push(...eggPoint(phi,y).toArray());
+    // Sample the underlying shell so the material boundary and wrap share one smooth normal.
+    const normal=(t<step||t>1-step)?V(0,t<.5?-1:1,0):
+     eggPoint(phi,y+step).sub(eggPoint(phi,y-step)).cross(
+      eggPoint(phi+step,y).sub(eggPoint(phi-step,y))).normalize();
+    normals.push(...normal.toArray());
+    if(j===rows)continue;
+    const a=i*(rows+1)+j,b=((i+1)%around)*(rows+1)+j;
+    indices.push(a,a+1,b,b,a+1,b+1);
+   }
   }
-  for(let j=0;j<rows;j++)for(let i=0;i<around;i++){const a=j*(around+1)+i,b=a+around+1;indices.push(a,b,a+1,a+1,b,b+1);}
-  const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(positions,3));g.setIndex(indices);g.computeVertexNormals();mesh(parent,g,cap?leaf:lime);
+  const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(positions,3));
+  g.setAttribute('normal',new THREE.Float32BufferAttribute(normals,3));g.setIndex(indices);mesh(parent,g,cap?eggLeaf:eggLime);
  }
+ // A hairline on the rear shoulder marks where the two housing parts meet below the cap.
+ const seamMaterial=plastic('#95bc18',.58);
+ for(const phi of [-.27,Math.PI+.27]){
+  const points=[],end=capSplit(phi);
+  for(let j=0;j<=44;j++){
+   const t=.023+(end-.023)*j/44;
+   points.push(eggPoint(phi,eggCenterY-eggHeight*Math.cos(t*Math.PI)).toArray());
+  }
+  stroke(parent,points,.005,seamMaterial);
+ }
+}
+function eggScreen(parent,material){
+ const y=-.328,top=eggFront.depth+.016,w=1.495;
+ // Blend a flat glass seat into the curved mould. The outer ring sits just under the skin.
+ const rings=10,vertices=[],indices=[];
+ for(let j=0;j<=rings;j++){
+  const u=j/rings,blend=u*u*(3-2*u),margin=.21*(1-u);
+  const points=outline(w+2*margin,w+2*margin,.075+margin).getPoints(16);
+  if(points.at(-1).equals(points[0]))points.pop();
+  for(const [i,p] of points.entries()){
+   const base=eggDepth(p.x,y+p.y,eggFront)-.003;
+   vertices.push(p.x,y+p.y,THREE.MathUtils.lerp(base,top,blend));
+   if(j===rings)continue;
+   const a=j*points.length+i,b=j*points.length+(i+1)%points.length;
+   indices.push(a,b,a+points.length,b,b+points.length,a+points.length);
+  }
+ }
+ const seat=new THREE.BufferGeometry();seat.setAttribute('position',new THREE.Float32BufferAttribute(vertices,3));
+ seat.setIndex(indices);seat.computeVertexNormals();mesh(parent,seat,eggLime);
+ panel(parent,w-.014,w-.014,.065,.012,.012,apple,0,y,top);
+ return display(parent,0,y,top+.036,1.40,material);
 }
 function egg(material){
  const root=new THREE.Group();eggSkin(root);
  torus(root,0,1.26,0,.12,.059,leaf);
  chain(root,[[-.065,1.26,.055],[-.17,1.70,.024],[.13,2.14,-.051],[.49,2.21,-.065],[.68,1.94,-.045],[.55,1.66,.013],[.23,1.46,.071]],28);
  for(const x of [-.46,.46]){
-  ball(root,x,1.045,.143,.258,.26,.226,leaf);
-  ball(root,x,1.061,.317,.178,.165,.091,white);
-  stroke(root,[[x-.096,1.094,.388],[x-.049,1.052,.404],[x+.033,1.048,.407],[x+.088,1.089,.39]],.022,deep);
+  ball(root,x,1.045,.176,.258,.26,.226,leaf);
+  ball(root,x,1.061,.350,.178,.165,.091,white);
+  stroke(root,[[x-.096,1.094,.421],[x-.049,1.052,.437],[x+.033,1.048,.440],[x+.088,1.089,.423]],.022,deep);
  }
- stroke(root,[[-.23,.868,.337],[-.12,.824,.369],[0,.813,.380],[.13,.825,.369],[.23,.868,.337]],.024,deep);
- panel(root,1.488,1.488,.075,.027,.031,apple,0,-.328,.481);
- const screen=display(root,0,-.328,.537,1.40,material);
+ const smile=[[-.23,.868],[-.12,.824],[0,.813],[.13,.825],[.23,.868]];
+ stroke(root,smile.map(([x,y])=>[x,y,eggDepth(x,y,eggFront)+.008]),.024,deep);
+ const screen=eggScreen(root,material);
  for(const side of [-1,1]){
-  const decorations=group(root,side*1.02,-.36,.396);decorations.rotation.y=side*.39;
-  flower(decorations,0,.43,0);star(decorations,.04*side,-.033,.033);
-  leafRelief(decorations,-.063,-.50,.001,.55);leafRelief(decorations,.061,-.50,.001,-.55);
+  flower(eggMount(root,side*.99,.07),0,0,.012);
+  star(eggMount(root,side*1.06,-.393),0,0,.012);
+  leafRelief(eggMount(root,side*1.02-.063,-.86),0,0,.011,.55);
+  leafRelief(eggMount(root,side*1.02+.061,-.86),0,0,.011,-.55);
  }
- const buttons=keys(root,-1.337,.437,.519,.141,-1.585);
+ const buttons=[rose,yellow,sky].map((mat,i)=>{
+  const x=(i-1)*.519;
+  const mount=eggMount(root,x,-1.315);
+  const button=faceKey(mount,i,0,0,.012,.141,mat);
+  letter(eggMount(root,x,-1.565),['选择','确认','返回'][i],0,0,.009,.305,.135);
+  return button;
+ });
  const back=group(root);back.rotation.y=Math.PI;
- const lens=optic(back,0,.374,.466);
- const pack=group(back,0,-.395,.506);
- torus(pack,0,.415,.035,.127,.038,leaf);
- panel(pack,.637,.701,.111,.081,.075,leaf);
- panel(pack,.640,.326,.10,.059,.029,moss,0,.141,.117);
- for(const x of [-.177,.177])panel(pack,.088,.156,.029,.035,.023,apple,x,-.007,.164);
- const power=sideKey(root,1.235,.043,0,'power',apple);
- const mute=sideKey(root,1.306,-.528,0,'mute',apple);
+ const cameraMount=eggMount(back,0,.374,eggBack);
+ disc(cameraMount,0,0,0,.184,.044,apple);
+ const lens=optic(cameraMount,0,0,.022);
+ const pack=eggMount(back,0,-.395,eggBack);
+ torus(pack,0,.415,-.004,.127,.043,leaf);
+ panel(pack,.637,.701,.111,.112,.075,leaf);
+ panel(pack,.640,.326,.10,.059,.029,moss,0,.141,.122);
+ for(const x of [-.177,.177])panel(pack,.088,.156,.029,.035,.023,apple,x,-.007,.169);
+ function edgeKey(y,action){
+  const mount=group(root,eggWidth*eggRadius(y)-.014,y,0);
+  mount.rotation.z=-Math.atan(eggWidth*(eggRadius(y+.001)-eggRadius(y-.001))/.002);
+  return sideKey(mount,0,0,0,action,apple);
+ }
+ const power=edgeKey(.043,'power'),mute=edgeKey(-.528,'mute');
  return {root,screen,buttons,lens,power,mute};
 }
 function retro(material){
